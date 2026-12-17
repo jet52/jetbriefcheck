@@ -62,6 +62,18 @@ def main():
         print(f"Error: File not found: {pdf_path}", file=sys.stderr)
         sys.exit(1)
 
+    # The appellate checks measure a PDF. An image is not one, and N.D.R.App.P.
+    # 25 approves only word-processing formats and PDF for Supreme Court
+    # filings, so there is nothing to measure and the format itself is wrong.
+    from core.intake import FORMAT_NAMES, IMAGE_FORMATS, sniff
+    fmt = sniff(pdf_path)
+    if fmt in IMAGE_FORMATS:
+        print(f"NOT_PDF: {pdf_path.name} is a {FORMAT_NAMES[fmt]} image. "
+              "N.D.R.App.P. 25 approves word-processing formats and PDF for "
+              "Supreme Court filings, and the appellate checks measure a PDF.",
+              file=sys.stderr)
+        sys.exit(5)
+
     output_dir = Path(args.output_dir) if args.output_dir else pdf_path.parent
     output_dir.mkdir(parents=True, exist_ok=True)
 

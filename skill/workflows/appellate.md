@@ -14,6 +14,7 @@ Run the check script in mechanical-only mode. This makes **no API calls**:
 
 - **If the script succeeds**: Capture the intermediate JSON file path from stdout. Continue to **Phase 2 (Full Mode)**.
 - **If the script fails** (e.g., `ModuleNotFoundError: No module named 'fitz'` or similar PyMuPDF error): Switch to **Phase 2F (Fallback Mode)**.
+- **Exit code 5 (`NOT_PDF`)**: the upload is an image, not a PDF. Tell the user that N.D.R.App.P. 25 approves only word-processing formats and PDF for Supreme Court filings and that the appellate checks measure a PDF; suggest converting the filing to PDF (from the word processor if possible). Stop; do not fall back.
 
 This step also scans the PDF for **concealed text** — text a machine reads that
 a person reading the page cannot see. It runs here, before anything in the

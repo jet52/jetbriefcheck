@@ -37,10 +37,20 @@ measurements, not readings.
 Save the uploaded PDF to the working directory under its original name, then:
 
 ```bash
-"$VENV_PYTHON" "${CLAUDE_SKILL_DIR}/scripts/check_filing.py" "<file>.pdf"
+"$VENV_PYTHON" "${CLAUDE_SKILL_DIR}/scripts/check_filing.py" "<file>"
 ```
 
 It prints the path of `<stem>-filing.json`.
+
+**Images.** `<file>` may be a TIFF, PNG, or JPEG instead of a PDF. The
+script recognizes it by its content, converts it to `<stem>-converted.pdf`
+(one page per image frame), and checks that as a scan. The intermediate
+JSON's `source_format` names the original format and `checked_path` the PDF
+that was checked; DR-014 reports whether the format is approved under
+N.D.R.Ct. 3.5(b)(1) (TIFF and PDF are; PNG and JPEG are not), and the
+checks about a PDF's internals (security, fonts, links, OCR) read "not
+applicable". An image has no text, so Phase 1.5's question about reading
+the page images always comes up.
 
 - **Exit code 3 — Supreme Court filing.** The caption is for the North Dakota
   Supreme Court, so Phase 0.5 chose the wrong workflow. Tell the user in one
@@ -89,7 +99,7 @@ that an interactive run can read them.
 If the user agrees, render the pages:
 
 ```bash
-"$VENV_PYTHON" "${CLAUDE_SKILL_DIR}/scripts/render_pages.py" "<file>.pdf" --pages <pages_to_read, comma-separated>
+"$VENV_PYTHON" "${CLAUDE_SKILL_DIR}/scripts/render_pages.py" "<checked_path>" --pages <pages_to_read, comma-separated>
 ```
 
 It prints `{"images": [{"page": n, "path": "..."}]}`. Read each image with the
@@ -106,6 +116,15 @@ text scan has already run; an image shows only what a person sees.
 
 When the text layer is missing on pages a content check needs (Phase 2),
 answer that check from the images too, and say so in its message.
+
+When the file has no text at all, the script cannot tell the document type
+and lists every content check. Once you have read the pages and can see what
+the document is, answer a content check that plainly does not apply to it
+(DC-004 on a motion, say) with `"passed": true` and a message beginning
+"Does not apply:" and naming the document type. Leave `null` only for a
+check that applies and cannot be answered from the pages read. (A text PDF
+whose type is unknown is different: there the unknown type usually comes from
+a caption defect, and the rule in Phase 2 stands.)
 
 ### Phase 2: Content Review (Claude)
 

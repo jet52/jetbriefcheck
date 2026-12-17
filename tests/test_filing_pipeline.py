@@ -133,7 +133,7 @@ def test_locked_file_reports_only_what_it_can(district_fixtures_dir, tmp_path):
     _, inter = _check(_fx(district_fixtures_dir, "security_user_password"),
                       tmp_path)
     data = json.loads(inter.read_text(encoding="utf-8"))
-    assert [c["check_id"] for c in data["checks"]] == ["DR-001", "DR-002"]
+    assert [c["check_id"] for c in data["checks"]] == ["DR-001", "DR-002", "DR-014"]
     assert data["semantic_checks"] == []
     result, _ = _build(inter, tmp_path)
     assert result["verdict"] == "fix"
@@ -284,3 +284,111 @@ def test_district_workflow_asks_before_reading_page_images():
 def test_router_asks_for_the_court_rather_than_reading_a_scan_image():
     text = (PROJECT_DIR / "skill" / "SKILL.md").read_text(encoding="utf-8")
     assert "do not open the page image to decide" in text
+
+
+# --- Image uploads: PNG, JPEG, TIFF -----------------------------------------
+
+def _image_from(pdf, tmp_path, fmt, dpi=200, pages=1, declare_dpi=True):
+    """An image version of a fixture's first page(s), via PyMuPDF only."""
+    import pymupdf
+    src = pymupdf.open(str(pdf))
+    pixes = [src[i].get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
+             for i in range(min(pages, src.page_count))]
+    path = tmp_path / f"upload.{fmt}"
+    if fmt == "tif":
+        # MuPDF writes no TIFF, and Pillow is not a dependency: write a
+        # minimal uncompressed multi-page grayscale TIFF by hand.
+        path.write_bytes(_tiff([(p.width, p.height, p.samples) for p in pixes], dpi))
+        return path
+    pix = pixes[0]
+    if not declare_dpi:
+        pix.set_dpi(96, 96)
+    else:
+        pix.set_dpi(dpi, dpi)
+    pix.save(str(path), output="jpg" if fmt == "jpg" else "png")
+    return path
+
+
+def _tiff(frames, dpi):
+    """Baseline TIFF: little-endian, one strip per frame, 8-bit grayscale."""
+    import struct
+    out = bytearray(b"II*\x00\x00\x00\x00\x00")
+    ifd_offsets = []
+    for w, h, data in frames:
+        data_off = len(out); out += data
+        res_off = len(out); out += struct.pack("<IIII", dpi, 1, dpi, 1)
+        if len(out) % 2: out += b"\x00"
+        ifd_offsets.append(len(out))
+        tags = [(256, 4, 1, w), (257, 4, 1, h), (258, 3, 1, 8), (259, 3, 1, 1),
+                (262, 3, 1, 1), (273, 4, 1, data_off), (277, 3, 1, 1),
+                (278, 4, 1, h), (279, 4, 1, len(data)), (282, 5, 1, res_off),
+                (283, 5, 1, res_off + 8), (296, 3, 1, 2)]
+        out += struct.pack("<H", len(tags))
+        for tag, typ, n, val in tags:
+            out += struct.pack("<HHI", tag, typ, n)
+            out += struct.pack("<HH", val, 0) if typ == 3 else struct.pack("<I", val)
+        out += b"\x00\x00\x00\x00"           # next IFD, patched below
+    struct.pack_into("<I", out, 4, ifd_offsets[0])
+    for a, b in zip(ifd_offsets, ifd_offsets[1:]):
+        n = struct.unpack_from("<H", out, a)[0]
+        struct.pack_into("<I", out, a + 2 + n * 12, b)
+    return bytes(out)
+
+
+@pytest.mark.parametrize("fmt,expect", [("png", "fail"), ("jpg", "fail")])
+def test_png_and_jpeg_are_checked_as_scans_and_flagged(district_fixtures_dir,
+                                                        tmp_path, fmt, expect):
+    img = _image_from(_fx(district_fixtures_dir, "base_civil_motion"), tmp_path, fmt)
+    r, inter = _check(img, tmp_path)
+    assert r.returncode == 0, r.stderr
+    data = json.loads(inter.read_text(encoding="utf-8"))
+    checks = {c["check_id"]: c for c in data["checks"]}
+    assert data["source_format"] == ("jpeg" if fmt == "jpg" else "png")
+    assert checks["DR-001"]["status"] == "pass"           # not "damaged"
+    assert checks["DR-014"]["status"] == expect and checks["DR-014"]["level"] == "fix"
+    assert checks["DR-003"]["status"] == "pass"           # letter size
+    assert data["scan"]["visual_checks"]                  # offered the page read
+    assert Path(data["checked_path"]).suffix == ".pdf"
+
+
+def test_image_without_resolution_gets_letter_size_from_proportions(
+        district_fixtures_dir, tmp_path):
+    img = _image_from(_fx(district_fixtures_dir, "base_civil_motion"), tmp_path,
+                      "png", declare_dpi=False)
+    _, inter = _check(img, tmp_path)
+    checks = {c["check_id"]: c for c in json.loads(inter.read_text())["checks"]}
+    assert checks["DR-003"]["status"] == "pass"
+    assert "proportions" in checks["DR-003"]["message"]
+
+
+def test_multipage_tiff_is_an_approved_format(district_fixtures_dir, tmp_path):
+    img = _image_from(_fx(district_fixtures_dir, "base_civil_brief"), tmp_path,
+                      "tif", pages=2)
+    r, inter = _check(img, tmp_path)
+    assert r.returncode == 0, r.stderr
+    data = json.loads(inter.read_text(encoding="utf-8"))
+    checks = {c["check_id"]: c for c in data["checks"]}
+    assert data["source_format"] == "tiff" and data["page_count"] == 2
+    assert checks["DR-014"]["status"] == "pass"
+    for cid in ("DR-002", "DR-010", "DR-012", "DR-013"):
+        assert checks[cid]["message"] == "Not applicable to an image file."
+
+
+def test_unreadable_format_is_not_called_damaged(tmp_path):
+    f = tmp_path / "filing.wpd"
+    f.write_bytes(b"\xffWPC" + b"\x00" * 100)
+    r, inter = _check(f, tmp_path)
+    data = json.loads(inter.read_text(encoding="utf-8"))
+    assert [c["check_id"] for c in data["checks"]] == ["DR-014"]
+    assert data["checks"][0]["status"] == "undetermined"
+
+
+def test_appellate_check_refuses_an_image(district_fixtures_dir, tmp_path):
+    img = _image_from(_fx(district_fixtures_dir, "base_civil_motion"), tmp_path, "png")
+    r = _run("check_brief.py", img, "--output-dir", tmp_path, "--skip-version-check")
+    assert r.returncode == 5 and "NOT_PDF" in r.stderr and "25" in r.stderr
+
+
+def test_district_workflow_lets_image_reads_mark_checks_not_applicable():
+    text = (PROJECT_DIR / "skill" / "workflows" / "district.md").read_text(encoding="utf-8")
+    assert '"Does not apply:"' in text

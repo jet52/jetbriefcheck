@@ -7,7 +7,8 @@ description: >-
   Rules of Appellate Procedure, with a recommended action of Accept, Correction
   Letter, or Reject), or a district-court filing such as a brief, motion, notice
   of motion, proposed order, or declaration (checked against N.D.R.Ct. 3.1, 3.4,
-  3.5, Appendix K, and N.D.R.Civ.P. 56, with a fix list). Reads the caption and
+  3.5, Appendix K, and N.D.R.Civ.P. 56, with a fix list). Accepts a PDF, or a
+  TIFF, PNG, or JPEG scan of a district-court filing. Reads the caption and
   content to decide which court's rules apply. Appellate briefs also work
   without PyMuPDF, with semantic-only checks.
 triggers:
@@ -122,7 +123,7 @@ Decide which court the filing is for **before** any check runs. The two workflow
 **1. Read the caption.** With PyMuPDF available:
 
 ```bash
-"$VENV_PYTHON" "${CLAUDE_SKILL_DIR}/scripts/identify_court.py" "<filename>.pdf"
+"$VENV_PYTHON" "${CLAUDE_SKILL_DIR}/scripts/identify_court.py" "<filename>"
 ```
 
 It prints one JSON object — `court` (`supreme`, `district`, or `unknown`), `workflow` (`appellate`, `district`, or null), the `signals` that decided it, the `title`, and any district `case_number` — and exits 0 when the caption settles the court, 4 when it does not.
@@ -144,6 +145,8 @@ State which court you chose and the two or three clues that decided it, in one s
 - District court → `${CLAUDE_SKILL_DIR}/workflows/district.md`, from its Phase 1. **The district workflow needs PyMuPDF.** In fallback mode, tell the user the district-court check could not run because its rendering and structure checks are measurements of the PDF, and stop; do not attempt them by reading the PDF.
 
 Do not load the other court's workflow, and do not carry a requirement from one into the other.
+
+**Images.** The upload may be an image rather than a PDF: a TIFF, PNG, or JPEG scan or photo. It has no text, so step 1 returns `unknown` and step 3 asks which court. For a **district-court** filing, follow the district workflow: it converts the image and checks it as a scan, and reports whether the format is approved (N.D.R.Ct. 3.5(b)(1) approves TIFF but not PNG or JPEG). For a **Supreme Court** filing, stop: N.D.R.App.P. 25 approves only word-processing formats and PDF, and the appellate checks measure a PDF. Tell the user that, and that the filing should be converted to PDF (preferably from the word processor) before it is filed and checked.
 
 **A "brief" is not always appellate.** A "Brief in Support of Motion for Summary Judgment" is a district-court filing, governed by N.D.R.Civ.P. 56(c)(2), not N.D.R.App.P. 28 and 32. The caption decides, not the word "brief".
 

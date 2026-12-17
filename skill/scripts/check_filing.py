@@ -31,8 +31,10 @@ from core.checks_rule56 import run_rule56_checks  # noqa: E402
 from core.checks_structure import run_structure_checks  # noqa: E402
 from core.court_classifier import Court, identify_filing  # noqa: E402
 from core.district_definitions import VISUAL_CHECKS, applicable_semantic_checks  # noqa: E402
-from core.filing_models import FilingCheck, Status  # noqa: E402
+from core.filing_models import FilingCheck, Level, Status  # noqa: E402
 from core.hidden_text import HiddenTextReview, redact_concealed, scan_pdf  # noqa: E402
+from core.intake import (  # noqa: E402
+    DISTRICT_APPROVED, FORMAT_NAMES, IMAGE_FORMATS, OTHER, PDF, image_to_pdf, sniff)
 
 EXIT_ROUTED_TO_SUPREME = 3
 # Page images Claude reads at most, when the user agrees; past this the first
@@ -66,6 +68,53 @@ def scan_block(checks: list[FilingCheck], page_count: int) -> dict:
         pages = pages[:3] + pages[-2:]
     return {"scanned_pages": sorted(scanned), "visual_checks": visual,
             "pages_to_read": pages}
+
+
+# Rendering checks that describe a PDF's internals. On an image converted for
+# checking they would describe the conversion, not the filing.
+PDF_INTERNALS = ("DR-002", "DR-010", "DR-012", "DR-013")
+
+
+def format_check(fmt: str) -> FilingCheck:
+    c = FilingCheck("DR-014", "Approved file format", "N.D.R.Ct. 3.5(b)(1)",
+                    Status.PASS)
+    name = FORMAT_NAMES[fmt]
+    if fmt in DISTRICT_APPROVED:
+        c.message = f"{name} is an approved e-filing format."
+    elif fmt == OTHER:
+        c.status = Status.UNDETERMINED
+        c.message = ("The file is not a PDF or an image this checker reads "
+                     "(PDF, TIFF, PNG, JPEG). Rule 3.5(b)(1) also approves "
+                     "WordPerfect and ASCII text, which are not checked here.")
+    else:
+        c.status, c.level = Status.FAIL, Level.FIX
+        c.message = (f"A {name} image is not an approved e-filing format. Rule "
+                     "3.5(b)(1) approves WordPerfect (.wpd), TIFF (.tif), PDF, "
+                     "and ASCII text (.txt); convert it to PDF before filing.")
+    return c
+
+
+def image_adjustments(checks: list[FilingCheck], conv, fmt: str) -> None:
+    """Restate the rendering checks for a converted image, in place."""
+    name = FORMAT_NAMES[fmt]
+    for c in checks:
+        if c.check_id == "DR-001":
+            c.status, c.message, c.pages = Status.PASS, (
+                f"The {name} image opened: {conv.pages} page(s), checked as "
+                "page images."), []
+        elif c.check_id in PDF_INTERNALS:
+            c.status, c.message, c.pages = Status.PASS, (
+                "Not applicable to an image file."), []
+        elif c.check_id in ("DR-003", "DR-008") and conv.size_unknown:
+            c.status, c.level = Status.UNDETERMINED, Level.MAY
+            c.pages = list(conv.size_unknown)
+            c.message = (f"Page(s) {', '.join(map(str, conv.size_unknown))}: "
+                         "the image carries no usable resolution and is not "
+                         "letter-proportioned, so its page size and scan "
+                         "resolution are unknown.")
+        elif c.check_id == "DR-003" and conv.size_inferred:
+            c.message += (" (The image carries no usable resolution; its size "
+                          "was taken from its letter proportions.)")
 
 
 def check_to_dict(c: FilingCheck) -> dict:
@@ -109,7 +158,15 @@ def main() -> int:
     out_dir = Path(args.output_dir) if args.output_dir else pdf_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    first, full_text, page_count = _first_page_text(pdf_path)
+    # An image is converted to a PDF and checked as a scan; the report still
+    # names the file the user gave.
+    fmt = sniff(pdf_path)
+    if fmt == OTHER and pdf_path.suffix.lower() == ".pdf":
+        fmt = PDF    # empty or damaged: DR-001 says what is wrong with it
+    conv = image_to_pdf(pdf_path, out_dir) if fmt in IMAGE_FORMATS else None
+    check_path = conv.pdf_path if conv else pdf_path
+
+    first, full_text, page_count = _first_page_text(check_path)
     ident = identify_filing(first)
     out_path = out_dir / f"{pdf_path.stem}-filing.json"
 
@@ -131,7 +188,7 @@ def main() -> int:
     # locations and counts only.
     print("Scanning for concealed text...", file=sys.stderr)
     try:
-        hidden = scan_pdf(pdf_path) if page_count else HiddenTextReview.unavailable(
+        hidden = scan_pdf(check_path) if page_count else HiddenTextReview.unavailable(
             "the file could not be read")
     except Exception as exc:  # pragma: no cover - defensive
         hidden = HiddenTextReview.unavailable(f"scan failed: {exc}")
@@ -141,13 +198,20 @@ def main() -> int:
     full_text, removed = redact_concealed(full_text, hidden)
 
     print("Running checks...", file=sys.stderr)
-    checks = run_rendering_checks(pdf_path)
-    readable = not any(c.check_id in ("DR-001", "DR-002") and c.failed
-                       for c in checks)
+    if fmt == OTHER:
+        checks = [format_check(fmt)]
+        readable = False
+    else:
+        checks = run_rendering_checks(check_path)
+        if conv:
+            image_adjustments(checks, conv, fmt)
+        checks.append(format_check(fmt))
+        readable = not any(c.check_id in ("DR-001", "DR-002") and c.failed
+                           for c in checks)
     if readable:
-        checks += run_structure_checks(pdf_path, ident)
-        checks += run_privacy_checks(pdf_path, ident)
-        checks += run_rule56_checks(pdf_path, ident)
+        checks += run_structure_checks(check_path, ident)
+        checks += run_privacy_checks(check_path, ident)
+        checks += run_rule56_checks(check_path, ident)
 
     semantic = [
         {"check_id": cid, "name": name, "ref": ref, "level": level.value,
@@ -158,6 +222,8 @@ def main() -> int:
 
     out_path.write_text(json.dumps({
         "pdf_path": str(pdf_path),
+        "source_format": fmt,
+        "checked_path": str(check_path),
         "court": ident.court.value,
         "identity": {
             "county": ident.county,
