@@ -200,3 +200,87 @@ def test_district_report_carries_the_test_tool_banner(district_fixtures_dir,
     assert "Test tool." in page
     assert ("supplemental evaluation to assist the individual evaluation by "
             "the filer, lawyer, or clerk") in page
+
+
+# --- Scans: ask, then read the page images -----------------------------------
+
+def test_text_pdf_has_no_scan_questions(district_fixtures_dir, tmp_path):
+    _, inter = _check(_fx(district_fixtures_dir, "base_civil_motion"), tmp_path)
+    scan = json.loads(inter.read_text(encoding="utf-8"))["scan"]
+    assert scan == {"scanned_pages": [], "visual_checks": [], "pages_to_read": []}
+
+
+def test_image_only_scan_offers_the_visual_checks(district_fixtures_dir, tmp_path):
+    _, inter = _check(_fx(district_fixtures_dir, "scan_300dpi"), tmp_path)
+    scan = json.loads(inter.read_text(encoding="utf-8"))["scan"]
+    assert scan["scanned_pages"]
+    assert [v["check_id"] for v in scan["visual_checks"]] == [
+        "DS-001", "DS-003", "DS-009", "DS-010"]
+    assert scan["pages_to_read"][0] == 1
+
+
+def test_visual_answers_settle_a_scan(district_fixtures_dir, tmp_path):
+    _, inter = _check(_fx(district_fixtures_dir, "scan_300dpi"), tmp_path)
+    data = json.loads(inter.read_text(encoding="utf-8"))
+    county = data["identity"]["county"]
+    visual = [
+        {"check_id": "DS-001", "passed": True, "message": "Caption.", "pages": [1]},
+        {"check_id": "DS-003", "passed": True, "message": "In the caption.",
+         "pages": [1], "case_number": "09-2099-CV-00123", "upper_right": True},
+        {"check_id": "DS-009", "passed": False, "message": "Unnumbered.", "pages": [1]},
+        {"check_id": "DS-010", "passed": True, "message": "Signed.", "pages": [1]},
+    ]
+    sem = tmp_path / "sem.json"
+    sem.write_text(json.dumps({"results": [], "visual": visual}), encoding="utf-8")
+    result, _ = _build(inter, tmp_path, sem)
+    found = {f["check_id"]: f for f in result["findings"]}
+    assert "DS-001" not in found and "DS-010" not in found      # passed
+    assert found["DS-009"]["status"] == "fail" and found["DS-009"]["level"] == "may"
+    assert found["DS-009"]["message"].startswith("Read from the page image")
+    assert found["DR-009"]["status"] == "fail" and found["DR-009"]["level"] == "info"
+    if county is None:
+        assert "DS-004" not in found
+
+
+def test_visual_answer_never_overrides_a_measured_result():
+    from core.filing_models import FilingCheck, Level, Status
+    sys.path.insert(0, str(SCRIPTS))
+    import build_filing_report as bfr
+    measured = FilingCheck("DS-009", "Paragraphs numbered", "ref", Status.FAIL,
+                           Level.MAY, "measured")
+    checks = [measured]
+    bfr.apply_visual(checks, [{"check_id": "DS-009", "passed": True}], {})
+    assert checks[0] is measured
+
+
+def test_visual_case_number_settles_the_county_code():
+    from core.filing_models import FilingCheck, Level, Status
+    sys.path.insert(0, str(SCRIPTS))
+    import build_filing_report as bfr
+    checks = [FilingCheck("DS-003", "Case number", "ref", Status.UNDETERMINED),
+              FilingCheck("DS-004", "County code", "ref", Status.UNDETERMINED)]
+    bfr.apply_visual(checks, [{"check_id": "DS-003", "passed": True,
+                               "case_number": "02-2099-CV-00001"}],
+                     {"county": "Adams"})
+    ds004 = next(c for c in checks if c.check_id == "DS-004")
+    assert ds004.status is Status.FAIL     # 02 is Barnes, not Adams
+
+
+def test_render_pages_writes_pngs(district_fixtures_dir, tmp_path):
+    r = _run("render_pages.py", _fx(district_fixtures_dir, "scan_300dpi"),
+             "--pages", "1", "--out", tmp_path)
+    assert r.returncode == 0, r.stderr
+    images = json.loads(r.stdout)["images"]
+    assert images and Path(images[0]["path"]).read_bytes()[:4] == b"\x89PNG"
+
+
+def test_district_workflow_asks_before_reading_page_images():
+    text = (PROJECT_DIR / "skill" / "workflows" / "district.md").read_text(encoding="utf-8")
+    assert "Scanned image detected" in text and "usage credits" in text
+    assert "render_pages.py" in text
+    assert "do not read the images" in text      # headless: never without consent
+
+
+def test_router_asks_for_the_court_rather_than_reading_a_scan_image():
+    text = (PROJECT_DIR / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    assert "do not open the page image to decide" in text

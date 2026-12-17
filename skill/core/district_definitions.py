@@ -93,3 +93,59 @@ def semantic_result(item: dict, definition) -> FilingCheck:
         "Not evaluated in the review; check by hand." if passed is None else "")
     return FilingCheck(cid, name, ref, status, level, message,
                        pages=list((item or {}).get("pages") or []))
+
+
+# ---------------------------------------------------------------------------
+# Page-image reading of scanned pages
+# ---------------------------------------------------------------------------
+# On a scan the text layer is missing (an image) or unreliable (OCR), and the
+# structure checks report "check by hand". With the user's consent — reading
+# page images uses more of their usage — Claude reads the rendered pages and
+# answers these questions instead. A visual answer only ever replaces a
+# structure check that is undetermined or absent; a result measured from a
+# real text layer is never overridden.
+#
+# Shape: check_id -> (name, ref, level when it fails, question)
+VISUAL_CHECKS = {
+    "DS-001": ("Caption identifies the court and document", "N.D.R.Civ.P. 10(a)",
+               Level.FIX,
+               "Does the first page carry a district-court caption: State of "
+               "North Dakota, In District Court, the county, the parties, and a "
+               "title naming the document?"),
+    "DS-003": ("Case number on the document", "N.D.R.Ct. 3.1(e); App. K(c)(5)",
+               Level.FIX,
+               "Does the first page show the district case number? Give it "
+               "exactly as printed in \"case_number\", and say in "
+               "\"upper_right\" (true/false) whether it sits in the upper "
+               "right of the page. A complaint or petition that opens the "
+               "case may have none: then answer true and say so."),
+    "DS-009": ("Paragraphs numbered", "N.D.R.Ct. 3.5(b)(2); App. K(c)(11)",
+               Level.MAY,
+               "Are the body paragraphs numbered with arabic numerals ([1], "
+               "¶ 1, or 1.), in sequence? The caption, headings, block "
+               "quotations, lists, and the signature block are not body "
+               "paragraphs; a single paragraph on a single page is exempt. "
+               "Read [¶3] for what OCR shows as [73]."),
+    "DS-010": ("Signature block complete", "N.D.R.Ct. 3.1(b); App. K(c)(3), (c)(8)",
+               Level.MAY,
+               "Is the document signed (a handwritten signature, \"/s/ Name\", or "
+               "an electronic signature), and does the block give the signer's "
+               "address and telephone number — and for an attorney, also a "
+               "service e-mail address and Board of Law Examiners ID number? A "
+               "proposed order or judgment is signed by the judge: answer true "
+               "and say so."),
+}
+VISUAL_IDS = list(VISUAL_CHECKS)
+
+
+def visual_result(item: dict, check_id: str) -> FilingCheck:
+    """A structure check answered from the page image. ``passed: null`` stays
+    undetermined; the message says the answer came from the image."""
+    name, ref, level, _ = VISUAL_CHECKS[check_id]
+    passed = item.get("passed")
+    status = (Status.UNDETERMINED if passed is None
+              else Status.PASS if passed else Status.FAIL)
+    text = (item.get("message") or "").strip()
+    message = "Read from the page image" + (f": {text}" if text else ".")
+    return FilingCheck(check_id, name, ref, status, level, message,
+                       pages=list(item.get("pages") or []))

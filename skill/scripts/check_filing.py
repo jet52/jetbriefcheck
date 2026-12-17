@@ -30,11 +30,42 @@ from core.checks_rendering import run_rendering_checks  # noqa: E402
 from core.checks_rule56 import run_rule56_checks  # noqa: E402
 from core.checks_structure import run_structure_checks  # noqa: E402
 from core.court_classifier import Court, identify_filing  # noqa: E402
-from core.district_definitions import applicable_semantic_checks  # noqa: E402
-from core.filing_models import FilingCheck  # noqa: E402
+from core.district_definitions import VISUAL_CHECKS, applicable_semantic_checks  # noqa: E402
+from core.filing_models import FilingCheck, Status  # noqa: E402
 from core.hidden_text import HiddenTextReview, redact_concealed, scan_pdf  # noqa: E402
 
 EXIT_ROUTED_TO_SUPREME = 3
+# Page images Claude reads at most, when the user agrees; past this the first
+# three and the last two pages are read (caption, opening paragraphs, and the
+# signature).
+MAX_VISUAL_PAGES = 8
+
+
+def scan_block(checks: list[FilingCheck], page_count: int) -> dict:
+    """Which pages are scans, which structure checks a reading of the page
+    images could settle, and which pages to read. Empty lists when the file
+    has a real text layer throughout."""
+    by_id = {c.check_id: c for c in checks}
+    scanned = set()
+    for cid in ("DR-009", "DR-013"):      # image-only pages; OCR-layer pages
+        c = by_id.get(cid)
+        if c and c.status is not Status.PASS:
+            scanned.update(c.pages)
+    if not scanned:
+        return {"scanned_pages": [], "visual_checks": [], "pages_to_read": []}
+    visual = []
+    for cid, (name, ref, level, question) in VISUAL_CHECKS.items():
+        c = by_id.get(cid)
+        if c is None or c.status is Status.UNDETERMINED:
+            visual.append({"check_id": cid, "name": name, "question": question})
+    if not visual:
+        return {"scanned_pages": sorted(scanned), "visual_checks": [],
+                "pages_to_read": []}
+    pages = list(range(1, page_count + 1))
+    if len(pages) > MAX_VISUAL_PAGES:
+        pages = pages[:3] + pages[-2:]
+    return {"scanned_pages": sorted(scanned), "visual_checks": visual,
+            "pages_to_read": pages}
 
 
 def check_to_dict(c: FilingCheck) -> dict:
@@ -142,6 +173,8 @@ def main() -> int:
         "page_count": page_count,
         "checks": [check_to_dict(c) for c in checks],
         "semantic_checks": semantic,
+        "scan": scan_block(checks, page_count) if readable else
+                {"scanned_pages": [], "visual_checks": [], "pages_to_read": []},
         "full_text": full_text,
         "hidden_text": hidden.summary_dict(),
         "hidden_text_path": str(hidden_path),
