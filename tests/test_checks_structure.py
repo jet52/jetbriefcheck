@@ -29,27 +29,27 @@ EXPECTED = {
     "caption_missing_county": {"DS-002": "fix"},
     "caption_wrong_judicial_district": {"DS-005": "may"},
     "caption_malformed_case_number": {"DS-003": "fix"},
-    "para_none": {"DS-009": "fix"},
+    "para_none": {"DS-009": "may"},
     "para_bracket_plain": {},
     "para_pilcrow_space": {},
     "para_arabic_period": {},
-    "para_roman": {"DS-009": "fix"},
+    "para_roman": {"DS-009": "may"},
     "para_gap": {"DS-009": "may"},
     "para_duplicate": {"DS-009": "may"},
     "para_starts_at_two": {"DS-009": "may"},
-    "para_partial": {"DS-009": "fix"},
+    "para_partial": {"DS-009": "may"},
     "para_indented_numbers": {"DS-009": "info"},
     "para_numbered_heading": {"DS-009": "info"},
     "para_single_paragraph_exempt": {},
     "para_bulleted_list_unnumbered": {},
-    "sig_missing_bar_id": {"DS-010": "fix"},
-    "sig_missing_email": {"DS-010": "fix"},
-    "sig_missing_phone": {"DS-010": "fix"},
-    "sig_missing_address": {"DS-010": "fix"},
-    "sig_blank_line": {"DS-010": "fix"},
+    "sig_missing_bar_id": {"DS-010": "may"},
+    "sig_missing_email": {"DS-010": "may"},
+    "sig_missing_phone": {"DS-010": "may"},
+    "sig_missing_address": {"DS-010": "may"},
+    "sig_blank_line": {"DS-010": "may"},
     "sig_drawn_signature": {},
     "sig_self_represented_complete": {},
-    "sig_self_represented_no_phone": {"DS-010": "fix"},
+    "sig_self_represented_no_phone": {"DS-010": "may"},
     "sig_second_attorney_incomplete": {},
     "combo_motion_and_notice": {"DS-008": "fix"},
     "combo_motion_and_service": {"DS-008": "fix"},
@@ -178,3 +178,65 @@ def test_word_that_would_have_fit_marks_a_paragraph_end():
                         "follows", 612, 792)
     assert cs._ended_early(prev, short, right=540)
     assert not cs._ended_early(prev, long_word, right=470)
+
+
+# --- Calibration on accepted record items (Dec. 2026) -----------------------
+# Every accepted filing in a 25-item sample drew a false "likely rejected",
+# mostly from OCR'd record copies: caption fragments counted as unnumbered
+# paragraphs, misread paragraph brackets, a bar number written "(#01234)",
+# and a prosecutor read as self-represented. These pin the fixes.
+
+@pytest.mark.parametrize("text,num", [
+    ("[1] The Court", 1), ("[(2] It is ordered", 2), ("[{]2] The reason", 2),
+    ("—-— -{2]. ND R", 2), ("[¶4] More", 4), ("1. Text", 1)])
+def test_paragraph_labels_tolerate_ocr_brackets(text, num):
+    assert cs._label(text)[1] == num
+
+
+def test_a_list_item_is_not_a_paragraph_number():
+    assert cs._label("(2) the second ground") is None
+
+
+def _ln(text, page=1, y=100.0):
+    return cs.Line(page, 72, 300, y, text, 612, 792)
+
+
+def test_body_starts_after_the_caption_when_the_title_is_not_found():
+    from core.court_classifier import FilingIdentity
+    lines = [_ln("STATE OF NORTH DAKOTA", y=60), _ln("Example Landowners", y=80),
+             _ln("Association,", y=90), _ln("Plaintiffs,", y=100), _ln("v.", y=110),
+             _ln("State of North Dakota,", y=120), _ln("Defendants.", y=130),
+             _ln("Case No. 09-2099-cv-00123", y=140), _ln("The movant asks", y=200)]
+    assert cs._body_start(lines, FilingIdentity()) == 8
+    lines.insert(8, _ln("[1] Movant moves", y=190))
+    assert cs._body_start(lines, FilingIdentity()) == 8
+
+
+@pytest.mark.parametrize("raw,canonical", [
+    ("Case No. 09-2099-cv-00123", "09-2099-CV-00123"),
+    ("CASE NO._18-2099-CV-00359", "18-2099-CV-00359"),
+    ("Case No. 08 - 2099 - CV - 02101", "08-2099-CV-02101")])
+def test_case_number_forms_seen_on_accepted_filings(raw, canonical):
+    from core.court_classifier import _case_number
+    num, malformed = _case_number(raw)
+    assert malformed is None and num.canonical == canonical
+
+
+def test_parenthesized_bar_number_counts_as_a_bar_id():
+    assert cs._BAR_ID.search("BY: Jane Q. Lawyer (#01234)")
+    assert not cs._BAR_ID.search("Telephone: 701.237.6983")
+
+
+def test_prosecutor_block_is_an_attorney_not_self_represented():
+    block = "Dated this 14th day of July, 2020.\nState's Attorney's Office"
+    assert not cs._SELF_REP.search(block) and cs._ATTORNEY.search(block)
+
+
+def test_case_number_past_the_caption_window_is_still_found():
+    """OCR can put each caption word on its own line, pushing the case number
+    past the 40-line caption window; it is still on the front page."""
+    from core.court_classifier import identify_filing
+    text = ("STATE OF NORTH DAKOTA\nCOUNTY OF CASS\nIN DISTRICT COURT\n"
+            + "\n".join(["word"] * 45)
+            + "\nCase No. 09-2099-cv-00123\nMOTION FOR SUMMARY JUDGMENT\n")
+    assert identify_filing(text).case_number.canonical == "09-2099-CV-00123"

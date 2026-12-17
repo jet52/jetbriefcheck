@@ -31,6 +31,7 @@ from core.court_classifier import (
     FilingIdentity,
     identify_filing,
 )
+from core.checks_rendering import _ocr_pages
 from core.filing_models import FilingCheck, Level, Status
 
 try:
@@ -159,10 +160,11 @@ def run_structure_checks(pdf_path: str | Path,
     combined = _check_combined(doc, ident)
     first_doc_end = (min(combined.pages) - 1 if combined.failed and combined.pages
                      else doc.page_count)
+    ocr = set(_ocr_pages(doc))
     checks += [
         combined,
-        _check_paragraphs(doc, lines, ident),
-        _check_signature(doc, lines, ident, max(first_doc_end, 1)),
+        _check_paragraphs(doc, lines, ident, ocr),
+        _check_signature(doc, lines, ident, max(first_doc_end, 1), ocr),
     ]
     doc.close()
     return checks
@@ -374,6 +376,12 @@ def _check_combined(doc, ident: FilingIdentity) -> FilingCheck:
 _LABEL = re.compile(
     r"^(?:\[\s*¶?\s*(?P<a>\d+)\s*\]|¶\s*(?P<b>\d+)\b|(?P<c>\d+)\.\s|"
     r"\[\s*¶?\s*(?P<r>[IVXLC]+)\s*\]|(?P<r2>[IVXLC]+)\.\s)")
+# An OCR layer misreads the brackets of "[2]" as "[(2]", "[{]2]", or "{2]",
+# often after stray dashes. At least one square or curly bracket is required,
+# so a list item "(2)" never reads as a paragraph number.
+_OCR_LABEL = re.compile(
+    r"^[\s\-—–_.‘’'\"]{0,8}(?=[^\n]{0,4}[\[\]{}])[\[({|]{1,2}[\s\[\]({|¶]{0,3}?"
+    r"(?P<n>\d{1,3})\s*[\])}|]{1,2}\.?(?=\s)")
 _LIST_ITEM = re.compile(r"^(?:[•●▪–\-*]|\([a-z0-9]{1,3}\)|"
                         r"[a-z]\.\s)")
 # Case matters for "Dated": a wrapped body line can begin "dated March 3,
@@ -399,19 +407,53 @@ def _is_heading(ln: Line) -> bool:
     return sum(ch.isupper() for ch in letters) / len(letters) > 0.8
 
 
-def _body(lines: list[Line], ident: FilingIdentity) -> list[Line]:
-    """Body lines: after the title on page 1, before the signature block,
-    outside header and footer zones."""
-    if not lines:
-        return []
-    start = 0
+# A line that closes a caption: the party designations and the case number.
+_CAPTION_END = re.compile(
+    r"^\)?\s*(?:(?:and\s+)?(?:plaintiffs?|defendants?|petitioners?|respondents?|"
+    r"appellants?|appellees?|intervenors?|garnishees?|movants?)\s*[,.;:]?\s*\)?"
+    r"|(?:case|file|civil|criminal)\s+(?:no\.?|number)\b.*)$", re.I)
+
+
+def _label(text: str):
+    """(label text, arabic number or None, roman) for a numbered paragraph,
+    or None."""
+    m = _LABEL.match(text)
+    if m:
+        g = m.groupdict()
+        n = g["a"] or g["b"] or g["c"]
+        return m.group(0).strip(), (int(n) if n else None), bool(g["r"] or g["r2"])
+    m = _OCR_LABEL.match(text)
+    if m:
+        return m.group(0).strip(), int(m.group("n")), False
+    return None
+
+
+def _body_start(lines: list[Line], ident: FilingIdentity) -> int:
+    """Index of the first body line. After the title when it can be found;
+    OCR often splits a title across lines it cannot be matched on, and then
+    the caption must not be read as body text: start at page 1's first
+    numbered paragraph, or after its last caption line (a party designation
+    or the case number)."""
     words = ident.title.split()[-3:] if ident.title else []
     if words:
         tail = " ".join(words)
         for i, ln in enumerate(lines):
             if ln.page == 1 and ln.text.endswith(tail):
-                start = i + 1
-                break
+                return i + 1
+    page1 = [i for i, ln in enumerate(lines) if ln.page == 1]
+    for i in page1:
+        if _label(lines[i].text):
+            return i
+    ends = [i for i in page1 if _CAPTION_END.match(lines[i].text)]
+    return ends[-1] + 1 if ends else 0
+
+
+def _body(lines: list[Line], ident: FilingIdentity) -> list[Line]:
+    """Body lines: after the caption on page 1, before the signature block,
+    outside header and footer zones."""
+    if not lines:
+        return []
+    start = _body_start(lines, ident)
     body = []
     for ln in lines[start:]:
         if _is_sig_start(ln):
@@ -456,7 +498,7 @@ def _paragraphs(body: list[Line]) -> list[Para]:
     prev: Optional[Line] = None
     prev_kind = "start"        # start | heading | text | quote | list
     for i, ln in enumerate(body):
-        m = _LABEL.match(ln.text)
+        m = _label(ln.text)
         heading = _is_heading(ln)
         indented = ln.x0 > left + 18
         # A block quotation is a run of indented lines; a first-line indent
@@ -465,7 +507,7 @@ def _paragraphs(body: list[Line]) -> list[Para]:
         quote = (indented and not m and (
             prev_kind == "quote"
             or (nxt is not None and nxt.page == ln.page
-                and nxt.x0 > left + 18 and not _LABEL.match(nxt.text))))
+                and nxt.x0 > left + 18 and not _label(nxt.text))))
         if heading and not m:
             prev, prev_kind = ln, "heading"
             continue
@@ -486,20 +528,17 @@ def _paragraphs(body: list[Line]) -> list[Para]:
         else:
             starts = prev is not None and _ended_early(prev, ln, right)
         if starts:
-            num = None
-            roman = False
-            if m:
-                g = m.groupdict()
-                n = g["a"] or g["b"] or g["c"]
-                num = int(n) if n else None
-                roman = bool(g["r"] or g["r2"])
-            paras.append(Para(ln, m.group(0).strip() if m else None, num,
-                              roman, heading))
+            label, num, roman = m if m else (None, None, False)
+            paras.append(Para(ln, label, num, roman, heading))
         prev, prev_kind = ln, "text"
     return paras
 
 
-def _check_paragraphs(doc, lines: list[Line], ident: FilingIdentity) -> FilingCheck:
+def _check_paragraphs(doc, lines: list[Line], ident: FilingIdentity,
+                      ocr: frozenset | set = frozenset()) -> FilingCheck:
+    """Numbered paragraphs. Clerks accepted filings that miss this (a 2026
+    calibration on accepted record items), so a finding is MAY at most: the
+    clerk may reject, not likely will."""
     c = FilingCheck("DS-009", "Paragraphs numbered",
                     "N.D.R.Ct. 3.5(b)(2); App. K(c)(11)", Status.PASS)
     if ident.doc_type in _PARA_EXEMPT:
@@ -524,10 +563,10 @@ def _check_paragraphs(doc, lines: list[Line], ident: FilingIdentity) -> FilingCh
     fails: list[tuple[Level, str, list[int]]] = []
 
     if not numbered:
-        fails.append((Level.FIX, f"none of the {len(paras)} body paragraphs "
+        fails.append((Level.MAY, f"none of the {len(paras)} body paragraphs "
                       "is numbered", [paras[0].line.page]))
     elif len(unnumbered) >= 2:
-        fails.append((Level.FIX, f"{len(unnumbered)} of {len(paras)} body "
+        fails.append((Level.MAY, f"{len(unnumbered)} of {len(paras)} body "
                       "paragraphs are unnumbered, beginning “"
                       + unnumbered[0].line.text[:50] + "”",
                       sorted({p.line.page for p in unnumbered})))
@@ -537,7 +576,7 @@ def _check_paragraphs(doc, lines: list[Line], ident: FilingIdentity) -> FilingCh
                       + unnumbered[0].line.text[:50] + "”",
                       [unnumbered[0].line.page]))
     if roman:
-        fails.append((Level.FIX, "paragraphs are numbered with roman numerals ("
+        fails.append((Level.MAY, "paragraphs are numbered with roman numerals ("
                       + ", ".join(p.label for p in roman[:3])
                       + "); the rule requires arabic numerals",
                       sorted({p.line.page for p in roman})))
@@ -577,9 +616,20 @@ def _check_paragraphs(doc, lines: list[Line], ident: FilingIdentity) -> FilingCh
         return c
     order = [Level.FIX, Level.MAY, Level.RULE, Level.INFO]
     worst = min(fails, key=lambda f: order.index(f[0]))[0]
-    c.status, c.level = Status.FAIL, worst
     c.pages = sorted({p for f in fails for p in f[2]})
-    c.message = "Paragraph numbering: " + "; ".join(f[1] for f in fails) + "."
+    found = "; ".join(f[1] for f in fails)
+    body_pages = {p.line.page for p in paras}
+    if worst is not Level.INFO and body_pages and body_pages <= ocr:
+        # An OCR layer misreads paragraph numbers and splits captions into
+        # fragments, so what it shows is not evidence about the document.
+        c.status, c.level = Status.UNDETERMINED, worst
+        c.message = ("Paragraph numbering could not be checked reliably: the "
+                     "text is an OCR layer over a scan, which misreads "
+                     "paragraph numbers. Check the numbering by eye. The OCR "
+                     f"text suggested: {found}.")
+        return c
+    c.status, c.level = Status.FAIL, worst
+    c.message = "Paragraph numbering: " + found + "."
     return c
 
 
@@ -591,14 +641,21 @@ _PHONE = re.compile(r"\(?\b\d{3}\)?[\s.\-]*\d{3}[\s.\-]\d{4}\b")
 _EMAIL = re.compile(r"\b[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+\b")
 _BAR_ID = re.compile(r"\b(?:N\.?\s?D\.?\s*)?(?:ID|I\.D\.|Bar|BLE|License|"
                      r"Lic\.|Attorney)\s*(?:No\.?|Number|#)?\s*:?\s*#?\s*\d{3,6}\b"
-                     r"|\bN\.?\s?D\.?\s*#\s*\d{3,6}\b", re.I)
+                     r"|\bN\.?\s?D\.?\s*#\s*\d{3,6}\b"
+                     # "Jane Q. Lawyer (#01234)", "(ND #01234)", "(ID 01234)"
+                     r"|\(\s*(?:N\.?\s?D\.?\s*)?(?:ID\s*)?#?\s*\d{4,6}\s*\)", re.I)
 _STREET = re.compile(r"\b(?:\d+\s+[\w.\s]{2,40}?\b(?:street|st\.?|avenue|ave\.?|"
                      r"road|rd\.?|drive|dr\.?|boulevard|blvd\.?|lane|ln\.?|way|"
                      r"court|ct\.?|place|pl\.?|parkway|pkwy\.?|highway|hwy\.?)"
                      r"\b|p\.?\s?o\.?\s+box\s+\d+|suite\s+\d+)", re.I)
 _CITY_ZIP = re.compile(r"\b[A-Z][A-Za-z.\s]+,?\s+(?:ND|N\.D\.|North Dakota|[A-Z]{2})"
                        r"\s+\d{5}(?:-\d{4})?\b")
-_SELF_REP = re.compile(r"self[- ]represented|pro\s+se\b", re.I)
+_SELF_REP = re.compile(r"self[- ]represented|pro\s+se\b|pro\s+per\b|"
+                       r"without\s+(?:an\s+)?(?:attorney|counsel)", re.I)
+# A lawyer's block: "Attorney for", "State's Attorney", "Assistant Attorney
+# General", "Attorneys at Law", "Esq.", or a bar number.
+_ATTORNEY = re.compile(r"\battorneys?\b|\besq\.?(?:\s|$)|\bcounsel\s+for\b|"
+                       r"\blaw\s+(?:firm|office)", re.I)
 _SIGNED = re.compile(r"(?:^|\s)/s/\s*\S|\bs/\s*[A-Z]", re.M)
 _BLANK_LINE = re.compile(r"_{8,}")
 
@@ -609,14 +666,19 @@ _COURT_SIGNS = {DocType.PROPOSED_ORDER}
 def _signature_region(doc, lines: list[Line], last_page: int):
     """(text, page, y) of the filer's signature block: from the first
     'Dated' / 'Respectfully submitted' / '/s/' line after page 1's title,
-    through the end of that page. Only pages up to *last_page* count, so a
-    second document stapled on (a proposed order with its judge's line) is
-    not mistaken for the filer's signature."""
+    through the end of that page, and on through the next page when the
+    block starts in the bottom third (a block split by a page break). Only
+    pages up to *last_page* count, so a second document stapled on (a
+    proposed order with its judge's line) is not mistaken for the filer's
+    signature."""
     for i, ln in enumerate(lines):
         if ln.page > last_page:
             break
         if _is_sig_start(ln) or _SIGNED.search(ln.text):
-            region = [x for x in lines[i:] if x.page == ln.page]
+            pages = {ln.page}
+            if ln.y > ln.page_height * 0.66 and ln.page < last_page:
+                pages.add(ln.page + 1)
+            region = [x for x in lines[i:] if x.page in pages]
             return ("\n".join(x.text for x in region), ln.page, ln.y)
     return None
 
@@ -635,7 +697,10 @@ def _drawn_mark(doc, page_no: int, y0: float) -> bool:
 
 
 def _check_signature(doc, lines: list[Line], ident: FilingIdentity,
-                     first_doc_end: Optional[int] = None) -> FilingCheck:
+                     first_doc_end: Optional[int] = None,
+                     ocr: frozenset | set = frozenset()) -> FilingCheck:
+    """Signature block. Like DS-009, MAY at most: clerks accepted filings
+    whose blocks lack an item."""
     c = FilingCheck("DS-010", "Signature block complete",
                     "N.D.R.Ct. 3.1(b); App. K(c)(3), (c)(8)", Status.PASS)
     if ident.doc_type in _COURT_SIGNS:
@@ -648,27 +713,42 @@ def _check_signature(doc, lines: list[Line], ident: FilingIdentity,
     first_doc_end = first_doc_end or doc.page_count
     region = _signature_region(doc, lines, first_doc_end)
     if region is None:
-        c.status, c.level = Status.FAIL, Level.FIX
+        if ocr:
+            c.status, c.level = Status.UNDETERMINED, Level.MAY
+            c.message = ("No signature block was found in the OCR text layer, "
+                         "which may have misread it. Check the signature by eye.")
+            return c
+        c.status, c.level = Status.FAIL, Level.MAY
         c.message = ("No signature block found (no “/s/”, date line, "
                      "or signature line).")
         return c
     text, page_no, y0 = region
-    signed = bool(_SIGNED.search(text)) or _drawn_mark(doc, page_no, y0)
+    scanned = page_no in ocr
+    # On a scan the whole page is an image, so a handwritten signature is
+    # neither text nor a separate mark: its presence cannot be read.
+    signed = (bool(_SIGNED.search(text)) or _drawn_mark(doc, page_no, y0)
+              or scanned)
     problems = []
     if not signed:
         if _BLANK_LINE.search(text):
-            problems.append((Level.FIX, "the signature line is blank — "
+            problems.append((Level.MAY, "the signature line is blank — "
                              "add “/s/ Name” or a signature"))
         else:
             problems.append((Level.MAY, "no “/s/” or signature mark "
                              "found above the typed name"))
-    selfrep = bool(_SELF_REP.search(text)) or (
-        not re.search(r"\battorneys?\s+for\b", text, re.I)
-        and not _BAR_ID.search(text))
+    # Role only from what the block says. A missing "Attorney for" line does
+    # not make the signer self-represented: a prosecutor's block may read
+    # only "State's Attorney's Office".
+    if _SELF_REP.search(text):
+        role = "self"
+    elif _ATTORNEY.search(text) or _BAR_ID.search(text):
+        role = "attorney"
+    else:
+        role = "unknown"
     blocks = _split_signers(text)
-    needed = (("address", "telephone number") if selfrep else
-              ("address", "telephone number", "service e-mail address",
-               "Board of Law Examiners ID number"))
+    needed = (("address", "telephone number", "service e-mail address",
+               "Board of Law Examiners ID number") if role == "attorney"
+              else ("address", "telephone number"))
     best_missing = None
     for b in blocks:
         have = {
@@ -681,20 +761,28 @@ def _check_signature(doc, lines: list[Line], ident: FilingIdentity,
         if best_missing is None or len(missing) < len(best_missing):
             best_missing = missing
     if best_missing:
-        who = "self-represented party's" if selfrep else "attorney's"
-        problems.append((Level.FIX, f"the {who} signature block lacks the "
+        who = {"self": "self-represented party's", "attorney": "attorney's",
+               "unknown": "signer's"}[role]
+        problems.append((Level.MAY, f"the {who} signature block lacks the "
                          + _join(best_missing)))
     c.pages = [page_no]
     if not problems:
         c.message = ("Signed; "
-                     + ("self-represented block has name, address, and "
-                        "telephone." if selfrep else
-                        "attorney block has address, telephone, service "
-                        "e-mail, and bar ID."))
+                     + ("attorney block has address, telephone, service "
+                        "e-mail, and bar ID." if role == "attorney" else
+                        "block has name, address, and telephone.")
+                     + (" (Read from an OCR layer; whether it is signed was "
+                        "not checked.)" if scanned else ""))
         return c
-    c.status = Status.FAIL
-    c.level = Level.FIX if any(lv is Level.FIX for lv, _ in problems) else Level.MAY
-    c.message = "Signature: " + "; ".join(m for _, m in problems) + "."
+    found = "; ".join(m for _, m in problems)
+    if scanned:
+        c.status, c.level = Status.UNDETERMINED, Level.MAY
+        c.message = ("Signature block could not be checked reliably: the text "
+                     "is an OCR layer over a scan. Check it by eye. The OCR "
+                     f"text suggested: {found}.")
+        return c
+    c.status, c.level = Status.FAIL, Level.MAY
+    c.message = "Signature: " + found + "."
     return c
 
 

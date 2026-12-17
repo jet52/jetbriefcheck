@@ -150,6 +150,12 @@ def identify_filing(first_page_text: str) -> FilingIdentity:
     ident.county = _county(head)
     ident.judicial_district = _judicial_district(head)
     ident.case_number, ident.case_number_malformed = _case_number(head)
+    if not (ident.case_number or ident.case_number_malformed):
+        # An OCR layer can split a long caption into a line per word and push
+        # the case number past the caption window; Rule 3.1(e) asks only that
+        # it be on the front page.
+        page = "\n".join(ln for ln in map(_clean, first_page_text.splitlines()) if ln)
+        ident.case_number, ident.case_number_malformed = _case_number(page)
     ident.case_type = _case_type(ident.case_number, low, ident.signals)
     ident.title = _title(lines)
     if not ident.title and re.search(r"^dear\b", low, re.M):
@@ -225,7 +231,11 @@ def _judicial_district(head: str) -> Optional[str]:
     return m.group(1).title() if m else None
 
 
-_CASE_NO = re.compile(r"\b(\d{1,2})-(\d{4})-([A-Z]{2})-(\d{1,5})\b")
+# Bounded by "not a digit or letter" rather than \b, so "CASE NO._18-2099-CV-1"
+# (an underscore is a word character) still matches; the type code may be
+# lowercase ("09-2099-cv-00123") and OCR may space the hyphens.
+_CASE_NO = re.compile(r"(?<![0-9A-Za-z])(\d{1,2})\s?-\s?(\d{4})\s?-\s?([A-Za-z]{2})"
+                      r"\s?-\s?(\d{1,5})(?![0-9])")
 _CASE_LABEL = re.compile(r"\b(?:case|file|civil|criminal|civ\.|crim\.)\s*"
                          r"(?:no\.?|number|#)\s*:?\s*([^\n]{0,40})", re.I)
 
@@ -239,7 +249,7 @@ def _case_number(head: str):
     m = _CASE_NO.search(head)
     if m:
         cc, yr, tt, seq = m.groups()
-        return CaseNumber(m.group(0), int(cc), int(yr), tt, int(seq)), None
+        return CaseNumber(m.group(0), int(cc), int(yr), tt.upper(), int(seq)), None
     lab = _CASE_LABEL.search(head)
     if lab and lab.group(1).strip():
         return None, lab.group(0).strip()
