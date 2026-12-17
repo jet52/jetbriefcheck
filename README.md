@@ -22,7 +22,7 @@ determination of any district court clerk or court.
 ---
 ## Installing
 
-Three ways in, in the order most people should try them.
+Three ways in, in the order most people should try them, plus the browser.
 
 ### 1. As a plugin from jet-hub — recommended
 
@@ -70,60 +70,19 @@ have the choice — it updates itself and it is how the tool is versioned.
 > `-skill-` is the skill directory alone. Downloading the wrong one is the
 > usual cause of "it installed but Claude doesn't seem to know about it."
 
-## Installing in Claude (Browser)
+### In the browser (claude.ai)
 
-This section walks you through adding the JetBriefCheck to your Claude account so you can use it directly in a browser chat session. No programming knowledge is required.
+Add the plugin or the skill to your Claude account in its settings, using the
+same `-plugin-` or `-skill-` zip as above. It is then available in your chats
+like any other skill, and it carries its own workflow files.
 
-### What You Need Before You Start
-
-- A Claude account at [claude.ai](https://claude.ai) with a Pro, Team, or Enterprise plan (the skill requires the ability to upload files and use projects).
-- The **`jetbriefcheck-skill-<version>.zip`** file from the [latest release](https://github.com/jet52/jetbriefcheck/releases/latest). Click it under Assets to download it. (Use the `-skill-` archive here, not `-plugin-`: a browser project takes the skill directory, not a plugin manifest.)
-
-### Step-by-Step Installation
-
-#### 1. Open Claude and Create a New Project
-
-1. Go to [claude.ai](https://claude.ai) and sign in.
-2. In the left sidebar, click **Projects**.
-3. Click **Create Project** (or the **+** button).
-4. Give your project a name, such as "JetBriefCheck".
-5. Click **Create**.
-
-#### 2. Upload the Skill Files to Project Knowledge
-
-> **Important — upload to the *project*, not to a chat.** Files uploaded to Project Knowledge are available in every chat you open inside that project. If you instead drag a file into a regular chat window, it only exists in that single conversation and disappears when you start a new one. Make sure you are adding the file through the project settings, not the chat input box.
-
-1. Inside your new project, look for the **Project Knowledge** section (sometimes labeled "Project files" or accessible via a paperclip/attachment icon in the project settings).
-2. Click **Upload** or **Add files**.
-3. Select the **`jetbriefcheck-skill-<version>.zip`** file you downloaded earlier.
-4. Wait for the upload to finish. Claude will unpack and index the contents automatically.
-
-The ZIP file contains everything the skill needs: the analysis scripts, the bundled North Dakota appellate rules, check definitions, and the skill instructions. `SKILL.md` is the entry point; the appellate instructions, with all rule text and check definitions inline, are in `workflows/appellate.md`, so the appellate check works even without PyMuPDF (falling back to semantic-only checks). If Claude reports that it cannot find `workflows/appellate.md` in the project, upload that file to Project Knowledge on its own as well. The district-court check needs PyMuPDF and does not run in a claude.ai project.
-
-#### 3. Set the Project Instructions
-
-1. In your project settings, find the **Custom Instructions** field (also called "System prompt" or "Project instructions").
-2. Open the file `SKILL.md` from this repository (or extract it from the ZIP). Copy its entire contents.
-3. Paste the contents into the Custom Instructions field.
-4. Save the project settings.
-
-These instructions tell Claude how to run the compliance analysis step by step whenever you upload a brief.
-
-#### 4. Verify the Installation
-
-1. Open a new chat inside the project.
-2. Type: **"Are you ready to check a brief for compliance?"**
-3. Claude should respond confirming it can analyze appellate briefs against the North Dakota Rules.
-
-If Claude does not seem to recognize the skill, double-check that:
-- The ZIP file was uploaded to the project (not just to a regular chat).
-- The SKILL.md contents were pasted into the project's Custom Instructions.
-
-### A Note on Scope
-
-The skill lives inside the project you created — it is not available in other projects or in regular (non-project) chats. Claude does not currently offer a way to install a skill globally across your entire account.
-
-In practice this isn't a limitation: just **open all your brief-checking chats inside this one project**. You can create as many chats as you like within a project, and every one of them will have access to the skill files and instructions automatically. Think of the project as a dedicated "JetBriefCheck" app that's always ready when you need it.
+> **Retired in 2.9.0: the claude.ai project setup.** Earlier versions were
+> installed by pasting `SKILL.md` into a project's custom instructions and
+> uploading the zip to the project's knowledge. That no longer works:
+> `SKILL.md` is now an entry point that reads `workflows/appellate.md` or
+> `workflows/district.md` from the skill folder, and a project has no skill
+> folder. If you used that setup, remove the pasted instructions and add the
+> plugin or skill to your account instead.
 
 ---
 
@@ -154,7 +113,7 @@ the whole report:
   relief — are Claude reading the brief and exercising judgment. So is the
   narrative of the report, and so are any follow-up questions you ask about it.
 
-**Fallback mode** (no PyMuPDF, e.g. a claude.ai project) is *entirely*
+**Fallback mode** (no PyMuPDF, where it cannot be installed) is *entirely*
 model-driven: Claude reads the PDF directly and every check is a judgment call,
 with none of the deterministic floor underneath. That is where the choice of
 model matters most.
@@ -203,7 +162,7 @@ Local models need no Claude subscription, and the brief never leaves the machine
    - **Semantic checks** — reads the brief text and evaluates whether required sections are present and adequate (Table of Contents, Statement of Issues, Argument, etc.).
    - **Report generation** — combines all results into an HTML compliance report.
 
-   > **Note:** If PyMuPDF is not available (e.g., in a claude.ai project), the skill automatically falls back to semantic-only checks. Claude reads the PDF directly and produces a text report, noting that mechanical checks (margins, fonts, spacing, page limits) were skipped. **The concealed-text scan also does not run in fallback mode**, so the report says the brief was not checked for hidden text rather than implying it was checked and found clean.
+   > **Note:** If PyMuPDF is not available (it cannot be installed in the environment), the skill automatically falls back to semantic-only checks. Claude reads the PDF directly and produces a text report, noting that mechanical checks (margins, fonts, spacing, page limits) were skipped. **The concealed-text scan also does not run in fallback mode**, so the report says the brief was not checked for hidden text rather than implying it was checked and found clean.
 
 5. **Review the results.** Claude will:
    - State the **recommended action**: Accept, Correction Letter, or Reject.
