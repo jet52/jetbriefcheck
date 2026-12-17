@@ -148,11 +148,12 @@ def run_structure_checks(pdf_path: str | Path,
                             "checked. Check them by eye.", pages=[1])]
     ident = ident or identify_filing(doc[0].get_text())
     lines = _lines(doc)
+    ocr = set(_ocr_pages(doc))
     checks = [
         _check_court(ident),
         _check_county(ident),
         _check_case_number(ident),
-        _check_county_code(ident),
+        _check_county_code(ident, 1 in ocr),
         _check_judicial_district(ident),
         _check_case_number_position(doc, ident),
         _check_cover_letter(ident),
@@ -160,7 +161,6 @@ def run_structure_checks(pdf_path: str | Path,
     combined = _check_combined(doc, ident)
     first_doc_end = (min(combined.pages) - 1 if combined.failed and combined.pages
                      else doc.page_count)
-    ocr = set(_ocr_pages(doc))
     checks += [
         combined,
         _check_paragraphs(doc, lines, ident, ocr),
@@ -224,6 +224,12 @@ def _check_case_number(ident: FilingIdentity) -> FilingCheck:
         c.message = (f"“{ident.case_number_malformed}” is not a "
                      "district-court case number (form CC-YYYY-TT-NNNNN, e.g. "
                      "09-2099-CV-00123).")
+    elif ident.doc_type is DocType.COMPLAINT:
+        # A complaint or petition may open the case, before a number exists.
+        c.status, c.level = Status.FAIL, Level.INFO
+        c.message = ("No case number on the first page. If this document "
+                     "opens the case, none has been assigned yet; otherwise "
+                     "add it in the upper right of the front page.")
     else:
         c.status, c.level = Status.FAIL, Level.FIX
         c.message = ("No case number on the first page. Every document "
@@ -232,7 +238,7 @@ def _check_case_number(ident: FilingIdentity) -> FilingCheck:
     return c
 
 
-def _check_county_code(ident: FilingIdentity) -> FilingCheck:
+def _check_county_code(ident: FilingIdentity, scanned: bool = False) -> FilingCheck:
     c = FilingCheck("DS-004", "Case number matches the county",
                     "App. K(a)(1)", Status.PASS)
     match = ident.county_code_matches
@@ -245,6 +251,15 @@ def _check_county_code(ident: FilingIdentity) -> FilingCheck:
         return c
     code = ident.case_number.county_code
     named = COUNTIES[code - 1] if 1 <= code <= len(COUNTIES) else "no county"
+    if scanned:
+        # OCR misreads digits ("01" as "91"); a mismatch read from a scan is
+        # not evidence the filer typed it.
+        c.status, c.level = Status.UNDETERMINED, Level.FIX
+        c.message = (f"The caption names {ident.county} County, but the case "
+                     f"number reads {ident.case_number.raw} ({named}) in the "
+                     "OCR text layer, which may have misread it. Check the "
+                     "case number by eye.")
+        return c
     c.status, c.level = Status.FAIL, Level.FIX
     c.message = (f"The caption names {ident.county} County "
                  f"(code {COUNTY_CODES[ident.county]:02d}), but case number "

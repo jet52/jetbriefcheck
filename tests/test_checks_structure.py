@@ -240,3 +240,24 @@ def test_case_number_past_the_caption_window_is_still_found():
             + "\n".join(["word"] * 45)
             + "\nCase No. 09-2099-cv-00123\nMOTION FOR SUMMARY JUDGMENT\n")
     assert identify_filing(text).case_number.canonical == "09-2099-CV-00123"
+
+
+def test_ocr_split_type_code_still_reads_as_a_case_number():
+    from core.court_classifier import _case_number
+    num, malformed = _case_number("File No. 41-2099-C V-00042")
+    assert malformed is None and num.canonical == "41-2099-CV-00042"
+
+
+def test_complaint_without_a_number_is_not_a_likely_rejection():
+    from core.court_classifier import DocType, FilingIdentity
+    from core.filing_models import Level
+    c = cs._check_case_number(FilingIdentity(doc_type=DocType.COMPLAINT))
+    assert c.level is Level.INFO
+
+
+def test_county_code_mismatch_on_a_scan_is_check_by_hand():
+    from core.court_classifier import FilingIdentity, _case_number
+    ident = FilingIdentity(county="Adams",
+                           case_number=_case_number("91-2099-CV-00013")[0])
+    assert cs._check_county_code(ident).status is Status.FAIL
+    assert cs._check_county_code(ident, scanned=True).status is Status.UNDETERMINED

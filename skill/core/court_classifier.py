@@ -233,8 +233,9 @@ def _judicial_district(head: str) -> Optional[str]:
 
 # Bounded by "not a digit or letter" rather than \b, so "CASE NO._18-2099-CV-1"
 # (an underscore is a word character) still matches; the type code may be
-# lowercase ("09-2099-cv-00123") and OCR may space the hyphens.
-_CASE_NO = re.compile(r"(?<![0-9A-Za-z])(\d{1,2})\s?-\s?(\d{4})\s?-\s?([A-Za-z]{2})"
+# lowercase ("09-2099-cv-00123") and OCR may space the hyphens or split the
+# type code ("C V").
+_CASE_NO = re.compile(r"(?<![0-9A-Za-z])(\d{1,2})\s?-\s?(\d{4})\s?-\s?([A-Za-z]\s?[A-Za-z])"
                       r"\s?-\s?(\d{1,5})(?![0-9])")
 _CASE_LABEL = re.compile(r"\b(?:case|file|civil|criminal|civ\.|crim\.)\s*"
                          r"(?:no\.?|number|#)\s*:?\s*([^\n]{0,40})", re.I)
@@ -249,7 +250,7 @@ def _case_number(head: str):
     m = _CASE_NO.search(head)
     if m:
         cc, yr, tt, seq = m.groups()
-        return CaseNumber(m.group(0), int(cc), int(yr), tt.upper(), int(seq)), None
+        return CaseNumber(m.group(0), int(cc), int(yr), tt.replace(" ", "").upper(), int(seq)), None
     lab = _CASE_LABEL.search(head)
     if lab and lab.group(1).strip():
         return None, lab.group(0).strip()
