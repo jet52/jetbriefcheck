@@ -1,6 +1,6 @@
 ---
 name: jetbriefcheck
-version: 2.8.2
+version: 2.9.0
 description: >-
   Triggers when a user uploads a North Dakota court filing PDF for a compliance
   check: an appellate brief or other Supreme Court filing (checked against the
