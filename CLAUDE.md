@@ -119,6 +119,12 @@ python3 skill/scripts/check_rule_freshness.py
 - Test data in `test-data/` (gitignored; 23 filed briefs, 2 synthetic hidden-text fixtures, and
   generated reports and JSON). Several tests read it; `check_brief.py` writes its JSON next to
   the PDF unless given `--output-dir`, so point that elsewhere to keep the stored JSON intact
+- **Model evaluation** (`dev/model_eval.py`, never shipped): runs the skill on local models via
+  `pi` (Omarchy's local-model agent) and compares semantic results check by check against an Opus
+  baseline from `claude -p`, cached in `test-data/model-eval/`. The default brief list is
+  `test-data/model-eval/briefs.txt`, kept out of git because brief filenames carry docket numbers.
+  The `test-data/*-semantic.json` files from Feb 2026 predate 16 of the 33 semantic checks; don't
+  use them as a baseline.
 - Distribution: primarily a plugin via the jet-hub marketplace, which pins to the latest **published GitHub
   release** — pushing `main` ships nothing; `make release` tags, publishes, and verifies the zips. The standalone
   skill zip and `deploy_skill.py` (copies `skill/` to `~/.claude/skills/jetbriefcheck/`) remain supported.
