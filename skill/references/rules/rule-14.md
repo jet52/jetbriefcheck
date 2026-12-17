@@ -14,7 +14,7 @@
 
 > (6) a victim or alleged victim of a sexual offense.
 
-**(b) Other Privacy Protection.** Privacy protections in N.D.R.Ct. 3.4, in the North Dakota Century Code, and the North Dakota Constitution must be complied with in all filed documents. at oral argument and in opinions.
+**(b) Other Privacy Protection.** Privacy protections in N.D.R.Ct. 3.4, in the North Dakota Century Code, and the North Dakota Constitution must be complied with in all filed documents, at oral argument and in opinions.
 
 (c) Modification of Electronic Opinions.
 

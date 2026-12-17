@@ -5,10 +5,10 @@
   "rules_freshness_days": 90,
   "check_url": "https://raw.githubusercontent.com/jet52/jetbriefcheck/main/version.json",
   "rule_hashes": {
-    "rule-14.md": "sha256:352f918f7c83387ba4f83c8e4f5699ea0fb1ca12b4892f20002f2c2396a372cf",
+    "rule-14.md": "sha256:da014df2b6a1e1266b421b44b24c1085cd6b7996396640029e26767631a3c9b3",
     "rule-21.md": "sha256:40ebaba6a4a355805919cfd1d02e65a5b2c7ec0ab229d38ceee25f677421e6e6",
     "rule-28.md": "sha256:7b21699d6278387410fdc80359bae14e08d18bf217bd315663da694fd29276cc",
-    "rule-29.md": "sha256:0f44d063c1d954ae969fadeae61e9b6ba2adca77c0cd77aa6afd7d09443edd23",
+    "rule-29.md": "sha256:7be987ea434083df41c5eb6be094821631b2bc116a77e3f8e34075cb74861a11",
     "rule-30.md": "sha256:2c02ffd6637bdad7fcb356cb845944266fa37040f3c13795ac7897ea5f9aff5e",
     "rule-32.md": "sha256:018bd9890a1eb7548dfc67e1cfd31c9ce4439ee61191c5979b22c23da0bfe2ae",
     "rule-34.md": "sha256:a4bec71b9442c2348c0af552f90fa4dc8f69e45a8492db27173b715808b7e852",

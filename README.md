@@ -129,11 +129,13 @@ Once installed, using the skill is straightforward. You upload a PDF of an appel
 
 ### Which model to use
 
-**Opus is strongly recommended over Sonnet or Haiku.** This is based on initial
-testing rather than a systematic benchmark, but the difference was clear enough
-to be worth stating. jetbriefcheck checks at startup and asks before running on
-a weaker model; continuing is supported — Opus is not on every plan — and the
-report says so when you do.
+**Opus is recommended, and Sonnet is a reasonable fallback.** Opus is the
+model the checks were developed and tested against. In a small December 2026
+comparison (below), Sonnet 5.5 agreed with Opus on 98 of 99 semantic checks and
+on every recommendation, a smaller gap than earlier, informal testing suggested.
+Haiku has not been compared. jetbriefcheck checks the model at startup and asks
+before running on anything other than Opus; continuing is supported — Opus is
+not on every plan — and the report says so when you do.
 
 It helps to know which half of the work the choice affects, because it is not
 the whole report:
@@ -156,6 +158,23 @@ model matters most.
 Every report footer records the model that produced it, so runs stay comparable
 as models change. If you compare models on the same brief, compare the semantic
 checks; the mechanical ones will agree by construction.
+
+#### How other models compared
+
+A December 2026 comparison ran three filed briefs (a 13-page appellant brief, a 37-page appellee brief, and a 10-page reply) through the skill on four models and compared each model's 33 semantic checks with Opus's results. The mechanical checks agree by construction, so they are left out.
+
+| Model | Runs on | Semantic checks matching Opus | Recommendation matched | Time per brief |
+|---|---|---|---|---|
+| Claude Opus 5.5 | Claude subscription | (reference) | (reference) | about 2 min |
+| Claude Sonnet 5.5 | Claude subscription | 98 of 99 | 3 of 3 | 1–2 min |
+| Qwen3.8 27B | local, 64 GB laptop | 96 of 99 | 3 of 3 | about 20 min |
+| Inkling 2 Mini | local, 64 GB laptop | 95 of 99 | 3 of 3 | 7–11 min |
+
+These numbers are a first look. Each model saw each brief once, Opus served as the reference rather than as ground truth, and the local models sample with enough randomness that a second run can come out differently. Sonnet's one disagreement was a judgment call about how often a brief must refer to a party by name (CNT-001). Both local models also misread at least one rule: each took a table-of-authorities entry for a case's first citation in the body (CIT-002), Qwen accepted record citations from the statement of the case as preservation citations in the argument (SEC-011), and Inkling treated the pseudonyms "John Doe" and "Jane Doe" as children's real names (PRV-001, in two separate runs). None of these changed a recommendation here. But each of these briefs had other failures that fixed the outcome, so a brief with a single defect would be a harder test.
+
+After this comparison, the guidance for two checks was made more specific. CNT-001 now judges each party's references separately and is advisory (note level), and CIT-002 now says that a table-of-authorities entry is not a case's first citation. On a rerun of the reply brief, Sonnet and Qwen matched Opus on all 33 checks. Inkling matched on CNT-001 but disagreed on CIT-002 and again treated "John Doe" and "Jane Doe" as real names (PRV-001), a correction-level false failure. After a sentence was added to the PRV-001 guidance saying such pseudonyms comply, a further Inkling run matched Opus on 32 of 33 checks, differing only on whether a brief that paraphrases a statute must set out its text (CNT-003).
+
+Local models need no Claude subscription, and the brief never leaves the machine. Both ran the skill unattended through the `pi` agent, without the optional ndlaw citation check. On a 64 GB machine, Inkling 2 Mini is about twice as fast as Qwen, while Qwen's errors here were all missed findings at note level rather than false failures. If you use a local model, treat its semantic findings as a first pass and confirm each one before acting on it. To rerun the comparison on other briefs or models, use `dev/model_eval.py`.
 
 ### Checking a Brief
 

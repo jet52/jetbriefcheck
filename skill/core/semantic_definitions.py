@@ -81,9 +81,10 @@ SEMANTIC_CHECKS = [
      "Amicus brief must include a disclosure statement (authorship and funding)."),
 
     # Rule 28(e): "counsel should use the parties' actual names or the designations used in the lower court"
+    # Judged party by party; advisory ("should"), so NOTE.
     ("CNT-001", "Party References Use Actual Names", "28(e)",
-     None, Severity.CORRECTION,
-     "Parties should be referred to by actual names, not procedural labels like 'Appellant.'"),
+     None, Severity.NOTE,
+     "Each party should be referred to by actual name, lower-court designation, or descriptive term, not mostly by an appellate label like 'Appellee.'"),
 
     # Rule 28(l): "must be concise...free from burdensome, irrelevant or immaterial matters"
     ("CNT-002", "Brief Is Concise, No Irrelevant Matter", "28(l)",
@@ -173,10 +174,11 @@ SEMANTIC_CHECKS = [
      [BriefType.PETITION_REHEARING], Severity.REJECT,
      "Petition must contain argument in support of the petition."),
 
-    # N.D.R.Ct. 11.6: medium-neutral citation compliance (semantic)
-    ("CIT-002", "ND Case Citations: Pre/Post-1997 Compliance", "N.D.R.Ct. 11.6",
+    # N.D.R.Ct. 11.6: form of ND case citations (semantic)
+    ("CIT-002", "ND Case Citation Form (N.D.R.Ct. 11.6)", "N.D.R.Ct. 11.6",
      None, Severity.NOTE,
-     "Claude evaluates whether pre-1997 vs post-1997 citation distinction is correctly applied."),
+     "ND case citations follow N.D.R.Ct. 11.6: medium-neutral and N.W. reporter cites on "
+     "initial citations, paragraph numbers on subsequent citations."),
 ]
 
 

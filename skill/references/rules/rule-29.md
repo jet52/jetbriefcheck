@@ -30,7 +30,7 @@
 
 > > > (iv) an argument, which may be preceded by a summary and which need not include a statement of the applicable standard of review.
 
-> (5) Length. Except by the court's permission, an amicus brief may be no more than one-half the maximum length authorized by these rules for a party's principal brief (see [Rule 32(a) (8)](/legal-resources/rules/ndrappp/32) ). If the court grants a party permission to file a longer brief, that extension does not affect the length of an amicus brief.
+> (5) Length. Except by the court's permission, an amicus brief may be no more than one-half the maximum length authorized by these rules for a party's principal brief (see [Rule 32(a)(8)](/legal-resources/rules/ndrappp/32) ). If the court grants a party permission to file a longer brief, that extension does not affect the length of an amicus brief.
 
 > (6) Time for Filing. An amicus curiae must file its brief within the time allowed for filing the principal brief of the party being supported. An amicus curiae that does not support either party must file its brief within the time allowed for filing the appellant's principal brief. The court may grant leave for later filing, specifying the time within which an opposing party may answer.
 

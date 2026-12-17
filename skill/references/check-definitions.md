@@ -158,12 +158,12 @@ For each applicable check, evaluate as follows. Cross-reference the rule text in
 **Severity**: CORRECTION
 
 #### CNT-001 — Party References Use Actual Names
-**Rule**: 28(e) — "counsel should use the parties' actual names or the designations used in the lower court"
-**Look for**: Whether the brief predominantly uses actual party names (e.g., "Smith", "Kawasaki", "the City") versus procedural labels ("Appellant", "Appellee").
-**Pass if**: The brief primarily uses actual names or lower-court designations. Occasional use of "Appellant"/"Appellee" for clarity is acceptable.
-**Fail if**: The brief predominantly uses "Appellant"/"Appellee" instead of names.
-**Note**: Rule 28(e) uses "should" — this is a preference, not an absolute command. Be somewhat lenient.
-**Severity**: CORRECTION
+**Rule**: 28(e) — "Except as required under Rule 14, counsel should use the parties' actual names or the designations used in the lower court or agency proceeding, or such descriptive terms as 'the employee,' 'the injured person,' 'the taxpayer,' 'the purchaser.'"
+**Look for**: How the brief refers to each party, judged party by party; do not pool the references to different parties. Count references in the body only (facts through conclusion), leaving out the cover, signature block, certificates, and the sentence that first identifies a party. A party referred to fewer than 5 times in the body is not assessed. Compliant references: actual names (e.g., "Smith", "Kawasaki"); lower-court designations (Plaintiff/Defendant, Petitioner/Respondent); descriptive terms ("the State", "the City", "the employer", "the mother"); and initials or other designations required under Rule 14. Non-compliant references: the appellate labels "Appellant", "Appellee", "Cross-Appellant", "Cross-Appellee", alone or with "the".
+**Pass if**: For every assessed party, most references are compliant. Occasional use of an appellate label for clarity is acceptable.
+**Fail if**: Any assessed party is referred to mostly by an appellate label. Name the party and give the approximate counts (e.g., "the appellee: 'Appellee' 16 times, her name 3 times").
+**Note**: Judging party by party matters: frequent use of one party's name does not excuse referring to the other party only as "the Appellee". Rule 28(e) uses "should", so this check is advisory and never drives the recommendation by itself.
+**Severity**: NOTE
 
 #### CNT-002 — Brief Is Concise, No Irrelevant Matter
 **Rule**: 28(l) — "must be concise...free from burdensome, irrelevant or immaterial matters"
@@ -184,7 +184,7 @@ For each applicable check, evaluate as follows. Cross-reference the rule text in
 **Rule**: N.D.R.Ct. 3.4(b)(1)(C) — "the name of an individual known to be a minor" must be redacted to "the minor's initials"
 **Cross-reference**: Rule 14(a)(5) also requires minor children to be referred to by initials. PRV-001 covers this obligation under both rules.
 **Look for**: Whether the brief uses the full first or last name of any individual known to be a minor. Minors should be identified only by initials (e.g., "H.R.", "A.R.") throughout the brief. Check for inconsistent usage where initials are used in some places but full names appear elsewhere.
-**Pass if**: All minors are consistently referred to by initials only. Using initials with periods (e.g., "H.R.") or without (e.g., "HR") is acceptable.
+**Pass if**: All minors are consistently referred to by initials only. Using initials with periods (e.g., "H.R.") or without (e.g., "HR") is acceptable. A placeholder pseudonym that is plainly not a real name ("John Doe", "Jane Doe", "Child 1", "the minor child") also complies: it reveals no identity. Do not fail it as a full name.
 **Fail if**: A minor's full first name, last name, or both appear anywhere in the brief text (excluding the cover page party caption, where the parent's name naturally appears). Common indicators: the brief uses initials for a minor in most places but slips into using the actual name in others.
 **Note**: Rule 3.4(b)(3)(E) exempts minors who are parties in certain case types (traffic, name change, conservatorship, protection orders). In a standard custody/family law appeal, the children are not parties and the exemption does not apply — initials are required. Be alert to first names appearing in quoted testimony or narrative that inadvertently reveal a minor's identity when initials are used elsewhere.
 **Severity**: CORRECTION
@@ -199,16 +199,18 @@ For each applicable check, evaluate as follows. Cross-reference the rule text in
 
 #### REC-002 — Record Citation Format
 **Rule**: 30(b)(1) — record citations must use the format (R{index}:{page}), e.g. (R156:12); where more than one district court record is cited, the full case number on first reference to each case (54-2020-CV-00012 R19:2), then the case type designator and last four digits (CV-0012 R19:2); "Id." may not be used for record or exhibit citations. Recordings are cited with HH:MM:SS time codes (30(b)(2)), and page numbers are the PDF viewer's sequential page numbers (30(b)(3)).
-**Look for**: Whether record references consistently use the (R#:#) format. Note any citations that use other formats (e.g., "App. 15", "Doc. 23", "Tr. 45") instead, and any use of "Id." in place of a record citation.
-**Pass if**: Record citations consistently use the (R#:#) format, or the brief uses a close variant (e.g., [R156:12]).
-**Fail if**: The brief uses non-compliant formats for most record citations (e.g., "App." references, "Doc." references, or bare page numbers).
-**Note**: If the brief uses a mix of formats, note which are non-compliant.
+**Applies to**: Appellant, appellee, and cross-appeal briefs. For these types, always evaluate this check; never mark it not applicable.
+**Look for**: Every place the brief relies on evidence or other record material (testimony, exhibits, orders, filings, transcripts), and how each reference is cited. Note references in other formats (e.g., "App. 15", "Doc. 23", "Tr. 45", bare page numbers), any "Id." used in place of a record citation, and record material described with no citation at all.
+**Pass if**: Record references consistently use the (R#:#) format or a close variant (e.g., [R156:12]); or the brief refers to no record material at all, in which case say so in the message.
+**Fail if**: Most of the brief's record references use non-compliant formats or carry no citation. That includes a brief that discusses evidence, testimony, or proceedings below but contains no record citations: Rule 30(a) requires a citation for each such reference, and 30(b)(1) prescribes its form.
+**Note**: If the brief uses a mix of formats, note which are non-compliant. REC-001 (mechanical) reports only whether any (R#:#) citation appears; this check judges whether the record references the brief actually makes are cited correctly, so both can fail on the same brief.
 **Severity**: CORRECTION
 
 #### REC-003 — Record Citations Identify Items
 **Rule**: 30(a) — record references must include "information identifying the item, for example 'Statement of John Doe'"
-**Look for**: Whether record citations provide enough context to identify what is being cited, either in the surrounding text or in the citation itself.
-**Pass if**: Record citations are generally accompanied by identifying context (e.g., "Dr. Smith's deposition (R45:12)", "the district court's order (R102:1)").
+**Applies to**: Appellant, appellee, and cross-appeal briefs. For these types, always evaluate this check; never mark it not applicable.
+**Look for**: Whether the record citations the brief does make provide enough context to identify what is being cited, either in the surrounding text or in the citation itself.
+**Pass if**: Record citations are generally accompanied by identifying context (e.g., "Dr. Smith's deposition (R45:12)", "the district court's order (R102:1)"); or the brief contains no record citations. In that case, say "No record citations to evaluate; their absence is assessed under REC-002." Do not fail this check for the absence.
 **Fail if**: Many citations are bare references like (R12:5) with no surrounding context about what the item is.
 **Note**: Be somewhat lenient — if the context is clear from the surrounding sentence, the citation need not repeat the identification.
 **Severity**: NOTE
@@ -291,12 +293,17 @@ For each applicable check, evaluate as follows. Cross-reference the rule text in
 **Fail if**: Petition for rehearing with no meaningful argument supporting the identified points.
 **Severity**: REJECT
 
-#### CIT-002 — ND Case Citations: Pre/Post-1997 Compliance
-**Rule**: N.D.R.Ct. 11.6 — medium-neutral citations required for post-1997 ND opinions
-**Look for**: Whether the brief correctly applies the pre-1997 vs post-1997 distinction. Post-1997 opinions must include "YYYY ND ##" format. Pre-1997 opinions need only the N.W.2d citation.
-**Pass if**: Citations correctly distinguish pre- and post-1997 cases.
-**Fail if**: Post-1997 cases cited without medium-neutral format, or other misapplication of the rule.
-**Note**: Be lenient — this is an advisory check. CIT-001 (mechanical) catches the most obvious violations.
+#### CIT-002 — ND Case Citation Form (N.D.R.Ct. 11.6)
+**Rule**: N.D.R.Ct. 11.6 — form of citations to opinions of the North Dakota Supreme Court and Court of Appeals
+**Look for**: Each ND opinion the brief cites, at its first citation in the body and at later citations to it. An entry in the table of authorities is not the initial citation; the rule applies to it separately. What each citation needs:
+
+- *Released on or after January 1, 1997, initial citation:* the medium-neutral cite (YYYY ND ## or YYYY ND App ##) **and** the North Western Reporter volume and initial page when available, e.g. *Smith v. Jones*, 2005 ND 123, ¶ 15, 698 N.W.2d 456. A pinpoint paragraph should immediately follow the sequential number.
+- *Released on or after January 1, 1997, subsequent citations:* the paragraph number plus enough to identify the initial citation, e.g. *Smith*, 2005 ND 123, ¶ 20. A short form with no ¶ number does not comply; "Id. ¶ 8" does.
+- *Released before 1997:* the initial citation gives the N.W. or N.W.2d volume and page; there is no medium-neutral cite. Subsequent citations give the page number plus enough to identify the initial citation.
+
+**Pass if**: ND citations generally follow these forms.
+**Fail if**: A pattern of noncompliance: post-1997 cases cited without a medium-neutral cite; initial citations to post-1997 cases that omit an available N.W. reporter cite; or repeated subsequent citations without paragraph numbers (page numbers, for pre-1997 cases).
+**Note**: Advisory — be lenient with an isolated slip, but a recurring form error fails. "When available": an opinion released shortly before the brief was filed may not yet have a reporter cite, so do not fail that omission. CIT-001 (mechanical) flags N.W. cites that lack a medium-neutral cite; this check covers the rest of the rule.
 **Severity**: NOTE
 
 ## Retired Check IDs
