@@ -132,7 +132,7 @@ def _missing_semantic_results(
 ) -> list[CheckResult]:
     """Account for semantic checks absent from the semantic JSON.
 
-    SKILL.md requires every semantic check to appear in the results, but
+    workflows/appellate.md requires every semantic check to appear in the results, but
     nothing enforced it: a check omitted from the JSON simply vanished from
     the report — not passed, not failed, not listed as inapplicable, no trace
     that it was ever meant to run.  A reader saw no row and had no way to

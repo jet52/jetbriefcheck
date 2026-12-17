@@ -31,8 +31,9 @@ package-plugin: clean build-plugin
 package-all: clean build-plugin build-skill
 
 # Plugin archive for Cowork and marketplace upload: the manifest at the archive
-# root plus the skill tree it names in plugin.json's "skills": "./skill".
-# This is the primary artifact.
+# root plus the one skill tree it names, skill/. The skill reads each filing's
+# court and follows skill/workflows/appellate.md or district.md. This is the
+# primary artifact.
 build-plugin:
 	zip -r $(PLUGIN_ZIP) .claude-plugin/plugin.json skill/ \
 		-x "skill/.venv/*" "*/__pycache__/*" "*.pyc"

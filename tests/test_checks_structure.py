@@ -1,0 +1,180 @@
+"""Structural checks for district-court e-filing: caption, case number,
+paragraph numbering, signature block, one document per file."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR / "skill"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+fitz = pytest.importorskip("fitz", reason="PyMuPDF required")
+
+import district_fixtures as dfx  # noqa: E402
+from core import checks_structure as cs  # noqa: E402
+from core.court_classifier import COUNTIES  # noqa: E402
+from core.filing_models import Status  # noqa: E402
+
+STRUCTURE_GROUPS = {"caption", "paragraphs", "signature", "combined"}
+
+EXPECTED = {
+    "caption_missing_case_number": {"DS-003": "fix"},
+    "caption_case_number_upper_left": {"DS-006": "may"},
+    "caption_county_code_mismatch": {"DS-004": "fix"},
+    "caption_leading_zeros_omitted": {},
+    "caption_missing_county": {"DS-002": "fix"},
+    "caption_wrong_judicial_district": {"DS-005": "may"},
+    "caption_malformed_case_number": {"DS-003": "fix"},
+    "para_none": {"DS-009": "fix"},
+    "para_bracket_plain": {},
+    "para_pilcrow_space": {},
+    "para_arabic_period": {},
+    "para_roman": {"DS-009": "fix"},
+    "para_gap": {"DS-009": "may"},
+    "para_duplicate": {"DS-009": "may"},
+    "para_starts_at_two": {"DS-009": "may"},
+    "para_partial": {"DS-009": "fix"},
+    "para_indented_numbers": {"DS-009": "info"},
+    "para_numbered_heading": {"DS-009": "info"},
+    "para_single_paragraph_exempt": {},
+    "para_bulleted_list_unnumbered": {},
+    "sig_missing_bar_id": {"DS-010": "fix"},
+    "sig_missing_email": {"DS-010": "fix"},
+    "sig_missing_phone": {"DS-010": "fix"},
+    "sig_missing_address": {"DS-010": "fix"},
+    "sig_blank_line": {"DS-010": "fix"},
+    "sig_drawn_signature": {},
+    "sig_self_represented_complete": {},
+    "sig_self_represented_no_phone": {"DS-010": "fix"},
+    "sig_second_attorney_incomplete": {},
+    "combo_motion_and_notice": {"DS-008": "fix"},
+    "combo_motion_and_service": {"DS-008": "fix"},
+    "combo_stipulation_and_order": {"DS-008": "fix"},
+    "combo_brief_with_exhibit": {"DS-008": "fix"},
+    "combo_declaration_with_exhibit": {"DS-008": "fix"},
+    "combo_cover_letter_then_motion": {"DS-007": "fix", "DS-008": "fix"},
+    "combo_cover_letter_alone": {"DS-007": "fix"},
+    "combo_brief_mentions_exhibit": {},
+}
+
+# Fixtures outside the structure groups whose defects legitimately show up
+# here too: a missing or swapped page takes paragraphs with it; an
+# unindented single-spaced quotation reads as an unnumbered paragraph.
+SIDE_EFFECTS = {
+    "page_out_of_order": {"DS-009": "may"},
+    "page_missing": {"DS-009": "may"},
+    "r56_single_spaced_quote_not_indented": {"DS-009": "info"},
+}
+IMAGE_ONLY = {"scan_150dpi", "scan_200dpi", "scan_300dpi"}
+
+
+def _got(path):
+    return {c.check_id: ("undet" if c.status is Status.UNDETERMINED
+                         else c.level.value)
+            for c in cs.run_structure_checks(path)
+            if c.status is not Status.PASS}
+
+
+@pytest.fixture(scope="module")
+def outdir(district_fixtures_dir):
+    return district_fixtures_dir
+
+
+def test_every_structure_fixture_has_an_expectation():
+    assert {f.name for f in dfx.FIXTURES if f.group in STRUCTURE_GROUPS} \
+        == set(EXPECTED)
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_structure_fixture(outdir, name):
+    out, _ = outdir
+    assert _got(out / f"{name}.pdf") == EXPECTED[name]
+
+
+_OTHERS = sorted(f.name for f in dfx.FIXTURES
+                 if f.court == "district" and f.group not in STRUCTURE_GROUPS
+                 | {"file", "security"})
+
+
+@pytest.mark.parametrize("name", _OTHERS)
+def test_no_structural_alarm_on_other_fixtures(outdir, name):
+    out, manifest = outdir
+    if "skipped" in manifest[name]:
+        pytest.skip(manifest[name]["skipped"])
+    got = _got(out / f"{name}.pdf")
+    if name in IMAGE_ONLY:
+        assert got == {"DS-001": "undet"}
+    else:
+        assert got == SIDE_EFFECTS.get(name, {})
+
+
+def test_messages_are_actionable(outdir):
+    out, _ = outdir
+    checks = {c.check_id: c for c in
+              cs.run_structure_checks(out / "caption_county_code_mismatch.pdf")}
+    assert "Cass County" in checks["DS-004"].message
+    assert "Burleigh" in checks["DS-004"].message
+    checks = {c.check_id: c for c in
+              cs.run_structure_checks(out / "combo_motion_and_service.pdf")}
+    assert "certificate of service" in checks["DS-008"].message.lower()
+    assert checks["DS-008"].pages == [2]
+    checks = {c.check_id: c for c in
+              cs.run_structure_checks(out / "sig_missing_bar_id.pdf")}
+    assert "Board of Law Examiners ID" in checks["DS-010"].message
+
+
+# ---------------------------------------------------------------------------
+# Tables and patterns
+# ---------------------------------------------------------------------------
+
+def test_admin_rule_6_covers_every_county_once():
+    listed = [c for cs_ in cs.JUDICIAL_DISTRICTS.values() for c in cs_]
+    assert len(listed) == 53 and set(listed) == set(COUNTIES)
+    assert len(cs.JUDICIAL_DISTRICTS) == 8
+
+
+@pytest.mark.parametrize("s", ["(ND ID #09999)", "ND Bar No. 05555",
+                               "BLE ID 04321", "N.D. ID No. 07777",
+                               "License No. 06666", "ND #05123"])
+def test_bar_id_forms(s):
+    assert cs._BAR_ID.search(s)
+
+
+@pytest.mark.parametrize("s", ["(701) 555-0142", "701-555-0142",
+                               "701.555.0142", "701 555 0142"])
+def test_phone_forms(s):
+    assert cs._PHONE.search(s)
+
+
+@pytest.mark.parametrize("s", ["100 Example Avenue", "PO Box 1234",
+                               "P.O. Box 77", "Fargo, ND 58102",
+                               "Bismarck, North Dakota 58501", "Suite 300"])
+def test_address_forms(s):
+    assert cs._STREET.search(s) or cs._CITY_ZIP.search(s)
+
+
+@pytest.mark.parametrize("text,starts", [
+    ("Dated October 1, 2026.", True),
+    ("DATED this 1st day of October, 2026.", True),
+    ("Respectfully submitted,", True),
+    ("dated March 3, 2024. The agreement required the Cooperative to keep",
+     False),
+    ("Dated as of the closing, the parties exchanged several drafts of the "
+     "agreement that the Cooperative later disputed.", False),
+])
+def test_signature_date_line_is_capitalized_and_short(text, starts):
+    ln = cs.Line(1, 72, 400, 500, text, 612, 792)
+    assert cs._is_sig_start(ln) is starts
+
+
+def test_word_that_would_have_fit_marks_a_paragraph_end():
+    prev = cs.Line(1, 72, 400, 100, "x" * 60, 612, 792)
+    short = cs.Line(1, 72, 300, 124, "Next paragraph begins here", 612, 792)
+    long_word = cs.Line(1, 72, 300, 124, "Cooperativeness-indemnification "
+                        "follows", 612, 792)
+    assert cs._ended_early(prev, short, right=540)
+    assert not cs._ended_early(prev, long_word, right=470)

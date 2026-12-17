@@ -454,3 +454,10 @@ class TestVersionConsistency:
 
     def test_plugin_json_matches_version_json(self, local_version):
         assert self._plugin_version() == local_version["version"]
+
+    def test_plugin_has_one_entry_point(self):
+        """One skill reads the court and routes; a second skill would let a
+        filing be checked under the wrong court's rules."""
+        path = PROJECT_DIR / ".claude-plugin" / "plugin.json"
+        skills = json.loads(path.read_text(encoding="utf-8"))["skills"]
+        assert skills == "./skill"

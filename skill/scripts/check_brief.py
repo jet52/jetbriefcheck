@@ -6,7 +6,7 @@ Usage:
 
 Extracts the PDF, scans it for concealed text, classifies the brief, runs the
 mechanical checks, and writes the intermediate JSON. The semantic checks are
-evaluated by Claude in the skill session (see SKILL.md), and build_report.py
+evaluated by Claude in the skill session (see workflows/appellate.md), and build_report.py
 merges both into the HTML report. Nothing here calls a model.
 """
 

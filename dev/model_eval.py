@@ -194,7 +194,7 @@ def skill_prompt(pdf_name: str, workdir: Path) -> str:
 def semantic_prompt(intermediate: Path, out: Path) -> str:
     return (
         f"Carry out one step of the jetbriefcheck skill: Phase 2, the semantic analysis. "
-        f"Read {SKILL}/SKILL.md; Phase 2 says which other parts of it and of {SKILL}/references "
+        f"Read {SKILL}/workflows/appellate.md; Phase 2 says which other parts of it and of {SKILL}/references "
         f"to read. The Phase 1 output already exists at {intermediate}. Read it, evaluate every "
         f"semantic check as Phase 2 directs, and write the results to {out} in the schema Phase 2 "
         "gives. Do not run any scripts, and do not read any *-hiddentext.json file. This is an "

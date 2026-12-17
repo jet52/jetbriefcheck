@@ -5,8 +5,8 @@ Three places describe the check inventory and must agree:
 * ``skill/core/`` — the implementations, the only source that actually runs;
 * ``skill/references/check-definitions.md`` — the reference the semantic
   evaluation is written against;
-* ``skill/SKILL.md`` — self-contained, and the only copy that ships when the
-  skill is installed from the zip.
+* ``skill/workflows/appellate.md`` — the appellate workflow, self-contained
+  with inline check guidance and rule text.
 
 Drift here is not cosmetic.  PRV-001 (minor names redacted, N.D.R.Ct.
 3.4(b)(1)(C) and Rule 14(a)(5)) was fully specified in both documents,
@@ -72,11 +72,17 @@ def _retired_ids() -> set[str]:
     return set(RETIRED_ENTRY_RE.findall(section))
 
 
+# The district-court pre-filing checks share skill/core/ with the appellate
+# engine but belong to a different skill, documented with it. Their ids all
+# start with "D" (DR- rendering, and so on); no appellate prefix does.
+DISTRICT_ID_RE = re.compile(r"^D[A-Z]-\d{3}$")
+
+
 def _ids_in_core() -> set[str]:
     found: set[str] = set()
     for py in (SKILL_DIR / "core").glob("*.py"):
         found |= set(QUOTED_ID_RE.findall(py.read_text()))
-    return found
+    return {i for i in found if not DISTRICT_ID_RE.match(i)}
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +97,7 @@ def definition_ids() -> set[str]:
 
 @pytest.fixture(scope="module")
 def skill_md_ids() -> set[str]:
-    return _ids_in_markdown(SKILL_DIR / "SKILL.md")
+    return _ids_in_markdown(SKILL_DIR / "workflows" / "appellate.md")
 
 
 class TestCheckInventory:
@@ -110,7 +116,7 @@ class TestCheckInventory:
         )
 
     def test_skill_md_matches_implementations(self, core_ids, skill_md_ids):
-        """SKILL.md is the only copy that ships in the zip — it must be complete."""
+        """The appellate workflow carries the guidance inline — it must be complete."""
         assert sorted(skill_md_ids) == sorted(core_ids), (
             f"only in SKILL.md: {sorted(skill_md_ids - core_ids)}; "
             f"only in core: {sorted(core_ids - skill_md_ids)}"
@@ -124,8 +130,8 @@ class TestCheckInventory:
         assert not clash, f"retired ids back in use: {clash}"
 
     def test_retired_ids_are_gone_from_skill_md(self):
-        """SKILL.md ships in the zip; a retired check must not appear there."""
-        skill_ids = _ids_in_markdown(SKILL_DIR / "SKILL.md")
+        """A retired check must not appear in the appellate workflow."""
+        skill_ids = _ids_in_markdown(SKILL_DIR / "workflows" / "appellate.md")
         clash = sorted(_retired_ids() & skill_ids)
         assert not clash, f"retired ids still listed in SKILL.md: {clash}"
 

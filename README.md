@@ -2,6 +2,8 @@
 
 Checks appellate brief PDFs for compliance with the North Dakota Rules of Appellate Procedure and produces an HTML compliance report with a recommended action: **Accept**, **Correction Letter**, or **Reject**. It also scans each filing for **concealed text** — text a machine reads that a person reading the page cannot see.
 
+It also checks North Dakota **district-court** filings. The skill reads each filing to decide which court it is for, and for a district-court filing applies the district filing rules (N.D.R.Ct. 3.1, 3.4, 3.5 and Appendix K, and N.D.R.Civ.P. 56(c)(2)) instead of the appellate rules, returning a fix list — *Ready to file*, *Likely rejected — fix before filing*, or *Check by hand*. The district-court check is a **test tool**: a supplemental evaluation to assist the individual evaluation by the filer, lawyer, or clerk. See [District-court filings](#district-court-filings) below.
+
 ## Not an Official Court Product
 
 JetBriefCheck is an independent, open-source project published by an individual in
@@ -13,7 +15,9 @@ compliance report and recommended action (Accept, Correction Letter, or Reject) 
 machine-generated and are not the determination of the Clerk or the Court — only the
 Clerk and the Court decide whether a brief is accepted, returned for correction, or
 rejected. Verify results against the current North Dakota Rules of Appellate
-Procedure. It is not legal advice.
+Procedure. It is not legal advice. The same holds for the district-court check: its
+verdict (Ready to file, Likely rejected, or Check by hand) is not the
+determination of any district court clerk or court.
 
 ---
 ## Installing
@@ -94,7 +98,7 @@ This section walks you through adding the JetBriefCheck to your Claude account s
 3. Select the **`jetbriefcheck-skill-<version>.zip`** file you downloaded earlier.
 4. Wait for the upload to finish. Claude will unpack and index the contents automatically.
 
-The ZIP file contains everything the skill needs: the analysis scripts, the bundled North Dakota appellate rules, check definitions, and the skill instructions. As of v1.5.0, `SKILL.md` is fully self-contained — all rule text and check definitions are bundled inline, so the skill works even without PyMuPDF (falling back to semantic-only checks).
+The ZIP file contains everything the skill needs: the analysis scripts, the bundled North Dakota appellate rules, check definitions, and the skill instructions. `SKILL.md` is the entry point; the appellate instructions, with all rule text and check definitions inline, are in `workflows/appellate.md`, so the appellate check works even without PyMuPDF (falling back to semantic-only checks). If Claude reports that it cannot find `workflows/appellate.md` in the project, upload that file to Project Knowledge on its own as well. The district-court check needs PyMuPDF and does not run in a claude.ai project.
 
 #### 3. Set the Project Instructions
 
@@ -330,6 +334,101 @@ The checker evaluates compliance against these North Dakota rules:
 
 ---
 
+## District-Court Filings
+
+The same skill checks district-court filings, with a different rule set and a
+different question: *what is the clerk likely to reject, and what else should be
+fixed first?* It is a **test tool**, offered as a supplemental evaluation to
+assist the individual evaluation by the filer, lawyer, or clerk, and every
+district report says so in a banner. The clerk and the court decide.
+
+**Which court.** Before any check runs, the skill decides which court a filing
+is for (SKILL.md, Phase 0.5) and follows `skill/workflows/appellate.md` or
+`skill/workflows/district.md`; it never loads both. `scripts/identify_court.py`
+reads the caption. A Supreme Court caption wins even when the cover also names
+the district court and carries a district case number (21 of the 23 filed briefs
+in `test-data/` do both); all 23 identify as Supreme Court filings. When the
+caption does not settle it — no caption, a scan with no text layer, a password —
+Claude judges from the content (the title, the case number's role, (R#:#) record
+citations, numbered paragraphs) and says why; if still unsure, it asks. A
+"Brief in Support of Motion" is a district filing: the caption decides, not the
+word "brief".
+
+### The verdict
+
+| Verdict | Means |
+|---|---|
+| **Ready to file** | Nothing found that a clerk would likely reject. Items the clerk would not reject but that still need fixing are named under the verdict. |
+| **Likely rejected — fix before filing** | At least one Appendix K or Rule 3.1/3.5 rejection ground. |
+| **Check by hand** | Nothing certain, but something could not be determined from the PDF. |
+
+Each finding carries a level — **FIX** (likely rejection), **MAY** (the clerk
+may reject), **RULE** (a rule the *court* enforces, not the clerk), **INFO**, or
+**CHECK** (not determinable) — plus the provision a clerk would cite and the
+page. A content check Claude did not answer is reported *check by hand*, never
+passed.
+
+### What it checks
+
+| Area | IDs | Source |
+|---|---|---|
+| File and rendering: opens, unlocked, 8.5 x 11 portrait, black and white (ranked by risk), no all-black images, scans above 200 DPI, a text layer, no external links, pages in order | DR-001–013 | App. K(c)(4), (c)(10); the clerks' *Common Causes of Filing Format Errors* |
+| Caption and structure: court, county, case number (present, well formed, county code matching the caption, upper right), judicial district, one document per file, no cover letters, numbered paragraphs, signature block | DS-001–010 | N.D.R.Civ.P. 10(a); N.D.R.Ct. 3.1(b), (e), 3.5(b)(2); App. K(a)(1), (a)(3), (c)(1), (c)(3), (c)(5), (c)(7), (c)(8), (c)(11); N.D. Sup. Ct. Admin. R. 6 |
+| Privacy: full SSN/TIN, birth dates, account numbers; confidential information form reminder | DP-001–004 | N.D.R.Ct. 3.4(b), (d) |
+| Summary-judgment briefs: 38/12 pages, 12-point type, 16 characters per inch, double spacing except indented quotations | DB-001–004 | N.D.R.Civ.P. 56(c)(2) |
+| Content, read by Claude: motion grounds and relief, notice-of-motion hearing statement, notice-of-entry contents, minors' names, citation form, filer is a party | DC-001–007 | Civ.P. 7(b); Crim.P. 47(b); N.D.R.Ct. 3.1(c)(2), 3.2(a)(1), 3.4, 11.6; App. K(c)(2) |
+
+Not checked: local and administrative orders, and what only the portal shows
+(filing codes, fees, party entry, filing descriptions) — the report lists
+those for the filer to confirm in File & Serve.
+
+### Judgment calls worth knowing
+
+- **The district court has almost no typography rules.** Margins and fonts are
+  measured only in Rule 56 briefs. Rule 3.1(i)'s double spacing is read as
+  governing paper filings only.
+- **The clerks' guides are older than the rules.** *Common Causes of Filing
+  Format Errors* (2011) warns against CID fonts and OCR, which nearly every
+  modern word processor produces; those report INFO only. The *Filer's Guide
+  to Appendix K* (2018) cites Rule 3.1(g) for the case number, now 3.1(e), and
+  Appendix K still cites Rule 3.4(f) for the confidential information form,
+  which the March 2025 reorganization moved to 3.4(d)(1). The checker cites
+  the current rules.
+- **Color is ranked, not binary.** Photographs, highlighting, shading, and
+  conspicuous colored text rank FIX; hyperlinks, small logos, scanner tints,
+  and muted theme colors (Word's default heading blue) rank MAY.
+- **Privacy findings rank RULE**, because Rule 3.1(g) says court personnel have
+  no duty to screen for Rule 3.4 compliance. Every finding is masked to its
+  last four digits, so the report does not re-expose what it caught.
+- **OCR'd scans** report typography and printed page numbers as undetermined:
+  an OCR layer guesses at both.
+
+### Running it
+
+In Claude Code or Cowork, invoke `/jetbriefcheck` with the PDF; the skill routes a district filing to the district workflow. Without
+Claude, for the mechanical checks alone:
+
+```bash
+python skill/scripts/check_filing.py filing.pdf --output-dir out/
+python skill/scripts/build_filing_report.py --intermediate out/filing-filing.json
+```
+
+Every content check then reports *check by hand*, so the result cannot be
+mistaken for a full review.
+
+### Test fixtures
+
+Every real filing we hold was accepted by a clerk, so none shows what gets
+rejected. `tests/district_fixtures.py` generates 103 fabricated filings, civil
+and criminal, each sitting just inside or just outside one requirement, with
+the finding a correct checker must produce recorded in `manifest.json`;
+`python tests/district_fixtures.py` writes them to
+`test-data/district/synthetic/`. Case numbers use the year 2099 so they cannot
+match a real file. The filed briefs in `test-data/` remain the false-alarm
+guard.
+
+---
+
 ## Developer Quick Start
 
 ```bash
@@ -412,10 +511,13 @@ report produced this way cannot be mistaken for a full review.
 ## Architecture
 
 - **`skill/`** — Deployable skill content (symlinked to `~/.claude/skills/jetbriefcheck/`):
-  - `SKILL.md` — Self-contained Claude Code skill definition (bundles all rules and check definitions inline; works with or without PyMuPDF)
+  - `SKILL.md` — The entry point: bootstrap, model gate, and court identification (Phase 0.5), then routes to a workflow
+  - `workflows/appellate.md` — The Supreme Court workflow, self-contained (bundles all appellate rules and check definitions inline; works with or without PyMuPDF)
+  - `workflows/district.md` — The district-court workflow (needs PyMuPDF)
   - `core/` — Shared analysis engine (PDF extraction, concealed-text scan, mechanical checks, semantic checks, report builder)
   - `scripts/` — CLI scripts for the Claude Code skill workflow (`check_brief.py`, `build_report.py`, `check_rule_freshness.py`)
   - `references/` — Check definitions, rules summary, and bundled rule text
+  - District-court modules, used by the district workflow: `court_classifier.py` (court, case number, document type from the caption), `checks_rendering.py`, `checks_structure.py`, `checks_privacy.py`, `checks_rule56.py`, `district_definitions.py` (content checks, pure data), `filing_models.py`, `filing_report.py`; scripts `check_filing.py` and `build_filing_report.py`
 - **`deploy_skill.py`** — Cross-platform script to deploy the skill to `~/.claude/skills/`
 
 ## Skill Deployment (Claude Code CLI)
@@ -465,8 +567,8 @@ python3 skill/scripts/check_rule_freshness.py
 
 When a rule is flagged as stale:
 
-1. Update the bundled `.md` file in `skill/references/rules/` **and** the copy bundled inline in `skill/SKILL.md` — the zip install reads only the latter.
-2. Update any check guidance the amendment touches: `skill/SKILL.md`, `skill/references/check-definitions.md`, `skill/references/rules-summary.md`, and `skill/core/semantic_definitions.py`.
+1. Update the bundled `.md` file in `skill/references/rules/` **and** the copy bundled inline in `skill/workflows/appellate.md` — the zip install reads only the latter.
+2. Update any check guidance the amendment touches: `skill/workflows/appellate.md`, `skill/references/check-definitions.md`, `skill/references/rules-summary.md`, and `skill/core/semantic_definitions.py`.
 3. Update `BUNDLED_EFFECTIVE_DATES` in `skill/core/version_check.py`, recompute the hashes and bump `rules_verified` in `skill/version.json`, and update the date above.
 4. Bump the version so existing installs are prompted to update, then run `python3 skill/scripts/check_rule_freshness.py` to confirm every rule reports current.
 

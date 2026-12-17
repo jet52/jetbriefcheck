@@ -1,7 +1,7 @@
 """Semantic check definitions — pure data, no third-party imports.
 
 The single inventory of semantic checks.  Claude evaluates them in the skill
-session (SKILL.md), and ``build_report.py`` uses this list to reconcile the
+session (workflows/appellate.md), and ``build_report.py`` uses this list to reconcile the
 semantic results it is handed against the checks that were supposed to run.
 Kept free of third-party imports: the deployed skill installs PyMuPDF only.
 

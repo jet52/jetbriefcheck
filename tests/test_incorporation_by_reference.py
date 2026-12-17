@@ -48,7 +48,7 @@ def test_unknown_type_is_not_determined():
     assert "not determined" in r.message.lower()
 
 
-@pytest.mark.parametrize("doc", ["SKILL.md", "references/check-definitions.md"])
+@pytest.mark.parametrize("doc", ["workflows/appellate.md", "references/check-definitions.md"])
 def test_documented(doc):
     text = (PROJECT_DIR / "skill" / doc).read_text(encoding="utf-8")
     assert "CNT-005 — No Incorporation by Reference" in text
