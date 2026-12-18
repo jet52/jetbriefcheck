@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags and history, for the release notes
 
       - name: Read version
         id: v
@@ -51,3 +53,31 @@ jobs:
           echo "both assets verified"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Release notes from the commit subjects since the previous tag (the
+      # "Release x.y.z" bump commits left out). Commits go straight to main,
+      # so the notes `make release` asks GitHub to generate -- which list
+      # merged pull requests -- held only a compare link. This puts the
+      # commit list above whatever the release already says, once: a rerun
+      # finds its own heading and leaves the notes alone.
+      - name: Add release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          BODY=$(gh release view "$TAG" --json body --jq .body)
+          case "$BODY" in
+            *"## Changes since"*) echo "release notes already present"; exit 0 ;;
+          esac
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)
+          RANGE="${PREV:+${PREV}..}${TAG}"
+          CHANGES=$(git log --no-merges --format='- %s (%h)' "$RANGE" \
+            | grep -v -E '^- Release v?[0-9]+(\.[0-9]+){2} \(' || true)
+          {
+            echo "## Changes since ${PREV:-the first commit}"
+            echo
+            if [ -n "$CHANGES" ]; then echo "$CHANGES"; else echo "- Version bump only."; fi
+            if [ -n "$BODY" ]; then echo; echo "$BODY"; fi
+          } > "${RUNNER_TEMP}/release-notes.md"
+          cat "${RUNNER_TEMP}/release-notes.md"
+          gh release edit "$TAG" --notes-file "${RUNNER_TEMP}/release-notes.md"
